@@ -58,7 +58,7 @@ python main.py
 ```
 
 ## Usage
-```text
+```
 | Command               | Description                               |
 | --------------------- | ----------------------------------------- |
 | `!leave`              | Bot leaves the voice channel              |
