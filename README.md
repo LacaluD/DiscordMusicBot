@@ -80,3 +80,5 @@ python main.py
 3) Add !pause, !resume, !skip commands
 
 4) Add slash commands for better UX
+
+See the [LICENSE](LICENSE) file for full details.
