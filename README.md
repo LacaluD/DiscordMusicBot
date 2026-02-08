@@ -58,7 +58,7 @@ python main.py
 ```
 
 ## Usage
-
+```text
 | Command               | Description                               |
 | --------------------- | ----------------------------------------- |
 | `!leave`              | Bot leaves the voice channel              |
@@ -69,6 +69,7 @@ python main.py
 | `!resume`             | Resume playing previously stopped track   |
 | `!clear_queue`        | Clearing existing queue                   |
 | `!nowplaying`         | Shows the current plating track           |
+```
 
 ## Future Improvements
 
