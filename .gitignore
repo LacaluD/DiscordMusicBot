@@ -1,0 +1,55 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+.env
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# IDE / editor settings
+.idea/
+.vscode/
+.DS_Store
+
+# Build / distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+wheels/
+sdist/
+downloads/
+develop-eggs/
+
+# Logs
+*.log
+logs/
+
+# Project-specific
+TODO.md
+PROJECT_STRUCTURE.md
+test_logs/
+TEMP/
+*test.*
+content.*
+usefull_*.md
+
+
+# Other
+cython_debug/
+.pytype/
+__pypackages__/
+pipenv.lock
+.python-version
+/site
+.mo
+.pot
+pip-log.txt
+*.manifest
+*.spec
