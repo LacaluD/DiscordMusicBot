@@ -61,7 +61,6 @@ python main.py
 
 | Command               | Description                               |
 | --------------------- | ----------------------------------------- |
-<!-- | `!join`               | Bot joins your current voice channel      | -->
 | `!leave`              | Bot leaves the voice channel              |
 | `!play <YouTube URL>` | Plays music from YouTube                  |
 | `!skip`               | Stoping current track and starting next   |

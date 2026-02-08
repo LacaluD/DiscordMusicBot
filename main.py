@@ -27,14 +27,6 @@ async def on_voice_state_update(member, before, after):
             del vc_queues[guild_id]
 
 @bot.command()
-async def join(ctx):
-    if ctx.author.voice:
-        channel = ctx.author.voice.channel
-        await channel.connect()
-    else:
-        await ctx.send("⚠️ You need to be in voice chanel!")
-
-@bot.command()
 async def leave(ctx):
     if ctx.voice_client:
         await ctx.voice_client.disconnect()
