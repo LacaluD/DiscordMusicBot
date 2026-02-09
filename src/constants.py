@@ -2,9 +2,12 @@
 
 import os
 import yt_dlp
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+
+BOT_TOKEN = os.getenv('BOT_TOKEN')
 
 YDL_OPTIONS = {
     'format': 'bestaudio[ext=webm]/bestaudio/best',
@@ -24,4 +27,9 @@ FFMPEG_OPTIONS = {
 
 MAX_QUEUE = 10
 
-BOT_TOKEN = os.getenv('BOT_TOKEN')
+# Setting up regular filepathes
+# Default path to the project base dir
+BASE_DIR = Path(__file__).parent.parent
+
+LOG_DIR_PATH = BASE_DIR / 'logs'
+LOG_FILE_PATH = LOG_DIR_PATH / 'main_log.log'

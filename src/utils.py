@@ -1,4 +1,4 @@
-
+"""Side module contains all helping funcs"""
 
 async def check_if_in_same_channel(ctx):
     # Checking ig caller is in voice chanel
@@ -35,7 +35,7 @@ async def play_next(ctx, vc_queues, bot, curr_track:dict):
         # Checking if bot is connected
         if vc and vc.is_connected():
             await vc.disconnect()
-            await ctx.send("Queue ended, leaving voice channel.")
+            await ctx.send("👋 Queue ended, leaving voice channel.")
 
 def after_playing(err, ctx, bot, curr_track, vc_q):
     if err:

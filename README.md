@@ -11,7 +11,12 @@ DsMusicBot/
 │
 ├─ src/
 │  ├─ utils.py
-│  └─ constants.py
+│  ├─ constants.py
+│  ├─ logger.py
+│  └─ bot/
+│      └─ bot_main.py
+│
+├─ logs/
 │
 ├─ README.md
 ├─ LICENSE
