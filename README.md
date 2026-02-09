@@ -48,6 +48,7 @@ pip install -r requirements.txt
 
 4. Make sure FFmpeg and NodeJs are installed and added to your PATH.
 - FFmpeg - to play audio-stream
+- Opus - special codec for Discord
 - NodeJs - to make sure that all needed vals and parameter will be found
 
 5. Create a bot on [Discord Developer Portal](https://discord.com/developers/applications) and get your token.
@@ -89,5 +90,6 @@ This section is optional, but can be helpful for contributors or people who want
 
 1) Add slash commands for better UX
 2) Add opportunity to add playlist or solo tracks automaticly
+
 
 See the [LICENSE](LICENSE) file for full details.

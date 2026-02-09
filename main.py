@@ -15,6 +15,7 @@ async def main():
     """Init point for Bot"""
     intents = discord.Intents.default()
     intents.message_content = True
+    intents.voice_states = True
     bot = commands.Bot(command_prefix="!", intents=intents)
 
     logging.basicConfig(level=logging.INFO)
