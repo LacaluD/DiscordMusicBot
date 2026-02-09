@@ -1,6 +1,6 @@
 # DsMusicBot
 
-### A simple Discord bot to play music from YouTube in voice channels.
+### A simple Discord bot to play music from platforms in voice channels.
 ### Bot is supporting [all this platfroms](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
 
 ## Project Structure
