@@ -9,8 +9,8 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv('BOT_TOKEN')
 
-YDL_OPTIONS = {
-    'format': 'bestaudio[ext=webm]/bestaudio/best',
+YDL_OPTIONS_ONE_TRACK_ONLY = {
+    'format': 'bestaudio/best',
     'noplaylist': True,
     'quiet': True,
     'ignoreerrors': True,
@@ -18,7 +18,17 @@ YDL_OPTIONS = {
     'no_warnings': True,
 }
 
-YDL = yt_dlp.YoutubeDL(YDL_OPTIONS)
+# YDL_OPTIONS_PLAYLIST = {
+#     'format': 'bestaudio/best',
+#     'noplaylist': False,
+#     'quiet': True,
+#     'ignoreerrors': True,
+#     'no_warnings': True,
+# }
+
+
+YDL_SOLO = yt_dlp.YoutubeDL(YDL_OPTIONS_ONE_TRACK_ONLY)
+# YDL_PLAYLISTS = yt_dlp.YoutubeDL(YDL_OPTIONS_PLAYLIST)
 
 FFMPEG_OPTIONS = {
     'before_options': '-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5',

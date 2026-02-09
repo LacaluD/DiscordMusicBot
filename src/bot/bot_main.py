@@ -7,7 +7,7 @@ from collections import deque
 
 from src.utils import check_if_in_same_channel, play_next
 
-from src.constants import FFMPEG_OPTIONS, MAX_QUEUE, YDL
+from src.constants import FFMPEG_OPTIONS, MAX_QUEUE, YDL_SOLO
 
 
 class DiscordBot(commands.Cog):
@@ -76,7 +76,7 @@ class DiscordBot(commands.Cog):
                 return
 
         try:
-            info = await asyncio.to_thread(YDL.extract_info, url, download=False)
+            info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
             url2 = info['url']
             title = info['title']
 
@@ -98,6 +98,7 @@ class DiscordBot(commands.Cog):
 
         except Exception as e:
             await ctx.send(f"⛔ Error during playback: {e}")
+
 
     @commands.command()
     async def skip(self, ctx):

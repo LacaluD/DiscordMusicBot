@@ -135,9 +135,9 @@ class MainLogger():
             body = self.format_exception_short(exc, limit=limit)
             text = f"{prefix}: {body}" if prefix else body
             # Use selected log level
-            log_method = getattr(self.log, level, None)
+            log_method = getattr(self.logger, level, None)
             if not log_method:
-                self.log.error(text)
+                self.logger.error(text)
             else:
                 log_method(text)
         except Exception as e:  # pragma: no cover - very defensive

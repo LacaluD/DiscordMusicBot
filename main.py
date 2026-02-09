@@ -22,8 +22,12 @@ async def main():
     # Registering Cog
     await bot.add_cog(DiscordBot(bot))
 
-    # Starting Bot
-    await bot.start(BOT_TOKEN)
+    try:
+        # Starting Bot
+        await bot.start(BOT_TOKEN)
+    finally:
+        for vc in [vc for vc in bot.voice_clients]:
+            await vc.disconnect()
 
 if __name__ == "__main__":
     try:
@@ -37,4 +41,4 @@ if __name__ == "__main__":
         print("Bot stopped manually!")
 
     # finally:
-    #     print("In bfinally block!")
+    #     pass
