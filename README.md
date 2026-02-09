@@ -1,7 +1,7 @@
 # DsMusicBot
 
 ### A simple Discord bot to play music from YouTube in voice channels.
-### Planned future support for SoundCloud, Spotify, and other platforms.
+### Bot is supporting [all this platfroms](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
 
 ## Project Structure
 ```
@@ -76,14 +76,18 @@ python main.py
 | `!nowplaying`         | Shows the current plating track           |
 ```
 
+## How it works (under the hood)
+This section is optional, but can be helpful for contributors or people who want to modify bot behavior.
+
+- Bot connects to Discord voice channels using discord.py library.
+- Audio streams are extracted from supported platforms via yt‑dlp.
+- FFmpeg handles decoding and streaming audio to the voice channel.
+- Bot maintains an internal queue to manage tracks and commands (play, skip, pause, etc.).
+- Logger records bot events and errors into /logs/ for debugging.
+
 ## Future Improvements
 
-1) Add support for Spotify, SoundCloud, etc.
-
-2) Implement song queue
-
-3) Add !pause, !resume, !skip commands
-
-4) Add slash commands for better UX
+1) Add slash commands for better UX
+2) Add opportunity to add playlist or solo tracks automaticly
 
 See the [LICENSE](LICENSE) file for full details.
