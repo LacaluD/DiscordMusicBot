@@ -26,9 +26,9 @@ DsMusicBot/
 │   └─ main.log
 │
 ├─ docs/
-│   ├─ version.py
 │   └─ project_documentation.md
 │
+├─ version.py
 ├─ README.md
 ├─ LICENSE
 ├─ requirements.txt

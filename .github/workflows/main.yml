@@ -66,7 +66,7 @@ jobs:
 
       - name: Write version.py
         run: |
-          VERSION=$(python -c "from docs.version import __version__; print(__version__)")
+          VERSION=$(python -c "from version import __version__; print(__version__)")
           BUILD_NUMBER=${GITHUB_RUN_NUMBER}
           COMMIT_SHA=$(git rev-parse --short HEAD)
 
