@@ -1,7 +1,9 @@
-__pycache__/
+__pycache__
 *.pyc
 *.pyo
-*.log
-.git
-venv/
+*.pyd
 .env
+logs/
+cache/
+.git
+.vscode/

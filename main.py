@@ -25,7 +25,7 @@ async def main():
     logging.basicConfig(level=logging.INFO)
 
     # Registering Cog
-    await bot.add_cog(DiscordBot(bot, helpers, log))
+    await bot.add_cog(DiscordBot(bot, helpers, main_logger))
 
     try:
         # Starting Bot
@@ -40,7 +40,7 @@ if __name__ == "__main__":
         log = main_logger.init_logger()
 
         # Init Helpers class
-        helpers = Helpers(log=log)
+        helpers = Helpers(log=log, m_logger=main_logger)
 
         # log what version and build is currently running
         log.info(

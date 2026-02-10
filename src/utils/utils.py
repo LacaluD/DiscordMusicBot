@@ -15,8 +15,9 @@ class Helpers:
     Temporary utility class for helper functions.
     Will be refactored when the project grows.
     """
-    def __init__(self, log):
+    def __init__(self, log, m_logger):
         self.log = log
+        self.main_logger = m_logger
 
     async def check_if_in_same_channel(self, ctx):
         # Checking ig caller is in voice chanel

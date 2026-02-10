@@ -15,13 +15,13 @@ load_dotenv()
 
 
 class DiscordBot(commands.Cog):
-    def __init__(self, bot, helpers, log):
+    def __init__(self, bot, helpers, m_logger):
         self.vc_queues = {}
         self.current_track = {}  # key = guild_id, value = (source, title)
         self.bot = bot
 
         self.helpers = helpers
-        self.log = log
+        self.main_logger = m_logger
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -158,7 +158,7 @@ class DiscordBot(commands.Cog):
 
                     except Exception as e:
                         print(f"Error adding track: {e}")
-                        self.log.log_exception_short(e, level="error", limit=1)
+                        self.main_logger.log_exception_short(e, level="error", limit=1)
                         continue
 
                 # Send appropriate message
@@ -200,7 +200,7 @@ class DiscordBot(commands.Cog):
         except Exception as e:
             await ctx.send(f"⛔ Error during playback: {e}")
             print(f"Full error: {e}")
-            self.log.log_exception_short(e, level="error", limit=1)
+            self.main_logger.log_exception_short(e, level="error", limit=1)
 
 
     @commands.command()
