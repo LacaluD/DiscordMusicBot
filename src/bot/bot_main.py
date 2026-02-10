@@ -1,54 +1,27 @@
 """Main bot module"""
 
 import asyncio
+from collections import deque
+
 import discord
 import yt_dlp
 from discord.ext import commands
-from collections import deque
-
-from src.utils import check_if_in_same_channel, play_next
-
-from src.constants import MAX_QUEUE, YDL_SOLO, YDL_PLAYLISTS
-
 from dotenv import load_dotenv
+
+from src.utils.constants import MAX_QUEUE, YDL_PLAYLISTS, YDL_SOLO
 
 # loading env
 load_dotenv()
 
-# Move to side separate func
-# Loading Opus
-if not discord.opus.is_loaded():
-    try:
-        # trying different paths to find Opus (Will be choosen another way to support more server OS)
-        paths = [
-            '/opt/homebrew/opt/opus/lib/libopus.dylib',
-            '/usr/local/opt/opus/lib/libopus.dylib',
-            'opus'
-        ]
-
-        for path in paths:
-            try:
-                discord.opus.load_opus(path)
-                print(f"✓ Opus loaded from: {path}")
-                break
-            except:
-                continue
-
-        if not discord.opus.is_loaded():
-            raise Exception("Could not load Opus library")
-
-    except Exception as e:
-        print(f"✗ Failed to load Opus: {e}")
-        print("Install with: brew install opus")
-        exit(1)
-
 
 class DiscordBot(commands.Cog):
-    def __init__(self, bot):
+    def __init__(self, bot, helpers, log):
         self.vc_queues = {}
         self.current_track = {}  # key = guild_id, value = (source, title)
         self.bot = bot
 
+        self.helpers = helpers
+        self.log = log
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -84,7 +57,7 @@ class DiscordBot(commands.Cog):
             return
 
         # Checking if caller is in voice channel
-        if not await check_if_in_same_channel(ctx):
+        if not await self.helpers.check_if_in_same_channel(ctx):
             return
 
         # Check if url is in the !play cmd
@@ -185,8 +158,7 @@ class DiscordBot(commands.Cog):
 
                     except Exception as e:
                         print(f"Error adding track: {e}")
-                        import traceback
-                        traceback.print_exc()
+                        self.log.log_exception_short(e, level="error", limit=1)
                         continue
 
                 # Send appropriate message
@@ -198,7 +170,7 @@ class DiscordBot(commands.Cog):
 
                     # Start playing if not already playing
                     if not vc.is_playing():
-                        await play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
+                        await self.helpers.play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
                 else:
                     await ctx.send("⛔ Failed to add tracks from playlist.")
 
@@ -216,23 +188,26 @@ class DiscordBot(commands.Cog):
                 # Store webpage URL and title
                 self.vc_queues[guild_id].append((webpage_url, title, 'single'))
 
-                if not vc.is_playing():
-                    await play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
-                else:
-                    await ctx.send(f"✅ Added to queue: {title}")
+                try:
+                    if not vc.is_playing():
+                        await self.helpers.play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
+                    else:
+                        await ctx.send(f"✅ Added to queue: {title}")
+                except discord.errors.ClientException:
+                    await ctx.send("⚠️ Already playing audio.")
+                    return
 
         except Exception as e:
             await ctx.send(f"⛔ Error during playback: {e}")
             print(f"Full error: {e}")
-            import traceback
-            traceback.print_exc()
+            self.log.log_exception_short(e, level="error", limit=1)
 
 
     @commands.command()
     async def skip(self, ctx):
         vc = ctx.voice_client
 
-        if not await check_if_in_same_channel(ctx):
+        if not await self.helpers.check_if_in_same_channel(ctx):
             return
 
         if vc and vc.is_playing():
@@ -266,7 +241,7 @@ class DiscordBot(commands.Cog):
     async def pause(self, ctx):
         vc = ctx.voice_client
 
-        if not await check_if_in_same_channel(ctx):
+        if not await self.helpers.check_if_in_same_channel(ctx):
             return
 
         if vc and vc.is_playing():
@@ -279,7 +254,7 @@ class DiscordBot(commands.Cog):
     async def resume(self, ctx):
         vc = ctx.voice_client
 
-        if not await check_if_in_same_channel(ctx):
+        if not await self.helpers.check_if_in_same_channel(ctx):
             return
 
         if vc and vc.is_paused():
@@ -289,7 +264,7 @@ class DiscordBot(commands.Cog):
             await ctx.send("ℹ️ Nothing to resume.")
 
     @commands.command()
-    async def clear_queue(self, ctx):
+    async def clearq(self, ctx):
         guild_id = ctx.guild.id
         if guild_id in self.vc_queues and self.vc_queues[guild_id]:
             self.vc_queues[guild_id].clear()
@@ -298,7 +273,7 @@ class DiscordBot(commands.Cog):
             await ctx.send("ℹ️ Queue is already empty.")
 
     @commands.command()
-    async def nowplaying(self, ctx):
+    async def now(self, ctx):
         guild_id = ctx.guild.id
 
         if guild_id in self.current_track:
@@ -306,13 +281,3 @@ class DiscordBot(commands.Cog):
             await ctx.send(f"🎵 Currently playing: {title}")
         else:
             await ctx.send("ℹ️ Nothing is playing right now.")
-
-    def main(self):
-        """Main build/init point"""
-        intents = discord.Intents.default()
-        intents.message_content = True
-
-        bot = commands.Bot(command_prefix="!", intents=intents)
-        bot.add_cog(DiscordBot(bot))
-
-        return bot

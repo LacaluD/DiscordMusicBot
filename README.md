@@ -10,10 +10,12 @@ DsMusicBot/
 ├─ main.py     # Entry point
 │
 ├─ src/
-│  ├─ utils.py
-│  ├─ constants.py
-│  ├─ logger.py
-│  └─ bot/
+│   ├─ utils/
+│   │   ├─ utils.py
+│   │   ├─ constants.py
+│   │   └─ logger.py
+│   │
+│   └─ bot/
 │      └─ bot_main.py
 │
 ├─ logs/
@@ -65,16 +67,16 @@ python main.py
 
 ## Usage
 ```
-| Command               | Description                               |
-| --------------------- | ----------------------------------------- |
-| `!leave`              | Bot leaves the voice channel              |
-| `!play <YouTube URL>` | Plays music from YouTube                  |
-| `!skip`               | Stoping current track and starting next   |
-| `!queue`              | Shows current queue                       |
-| `!pause`              | Pause currnt playing track                |
-| `!resume`             | Resume playing previously stopped track   |
-| `!clear_queue`        | Clearing existing queue                   |
-| `!nowplaying`         | Shows the current plating track           |
+| Command                | Description                               |
+| ---------------------- | ----------------------------------------- |
+| `!leave`               | Bot leaves the voice channel              |
+| `!play <platform URL>` | Plays music from YouTube                  |
+| `!skip`                | Stoping current track and starting next   |
+| `!queue`               | Shows current queue                       |
+| `!pause`               | Pause currnt playing track                |
+| `!resume`              | Resume playing previously stopped track   |
+| `!clearq`              | Clearing existing queue                   |
+| `!now`                 | Shows the current plating track           |
 ```
 
 ## How it works (under the hood)
@@ -89,7 +91,7 @@ This section is optional, but can be helpful for contributors or people who want
 ## Future Improvements
 
 1) Add slash commands for better UX
-2) Add opportunity to add playlist or solo tracks automaticly
+2) Add opportunity to add playlist or solo tracks automaticly (Testing)
 
 
 See the [LICENSE](LICENSE) file for full details.

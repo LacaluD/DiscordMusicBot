@@ -2,13 +2,13 @@
 
 """Main logger module"""
 
+import logging
 import sys
 import traceback
 
-import logging
 from loguru import logger
 
-from src.constants import LOG_DIR_PATH, LOG_FILE_PATH
+from src.utils.constants import LOG_DIR_PATH, LOG_FILE_PATH
 
 
 class InterceptHandler(logging.Handler):
@@ -24,9 +24,9 @@ class InterceptHandler(logging.Handler):
 
 class MainLogger():
     """Main project logger"""
-    def __init__(self, log):
+    def __init__(self):
         self.logger = logger
-        self.log = log
+        # self.log = log
 
     def ensure_log_path_exists(self):
         """Get root path for logs dir and check if they are exists"""
@@ -141,4 +141,4 @@ class MainLogger():
             else:
                 log_method(text)
         except Exception as e:  # pragma: no cover - very defensive
-            self.log.error(f"Failed to log exception short: {e}")
+            self.logger.error(f"Failed to log exception short: {e}")

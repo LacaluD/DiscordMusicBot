@@ -1,15 +1,21 @@
 """Entry point"""
 
-import logging
 import asyncio
+import logging
+import sys
+
 import discord
 from discord.ext import commands
 
 from src.bot.bot_main import DiscordBot
-from src.logger import MainLogger
+from src.utils.constants import BOT_TOKEN, PYTHON_VERSION, OS_VERSION
+from src.utils.logger import MainLogger
+from src.utils.utils import Helpers
 
-from src.constants import BOT_TOKEN
+from version import __version__
 
+__commit__ = '__dev__'
+__build__ = '__dev__'
 
 async def main():
     """Init point for Bot"""
@@ -21,7 +27,7 @@ async def main():
     logging.basicConfig(level=logging.INFO)
 
     # Registering Cog
-    await bot.add_cog(DiscordBot(bot))
+    await bot.add_cog(DiscordBot(bot, helpers, log))
 
     try:
         # Starting Bot
@@ -32,10 +38,25 @@ async def main():
 
 if __name__ == "__main__":
     try:
-        # Initializing logger
-        main_logger = MainLogger(log=None)
+        main_logger = MainLogger()
         log = main_logger.init_logger()
-        main_logger.log = log
+
+        # Init Helpers class
+        helpers = Helpers(log=log)
+
+        # log what version and build is currently running
+        log.info(
+            f"Starting bot {__version__} (build {__build__}, commit {__commit__})")
+
+        log.info(
+            f"Python: {PYTHON_VERSION} OS: {OS_VERSION}\n")
+
+        # Load Opus
+        helpers.load_opus()
+
+        # Check if cache dir is writable
+        if not helpers.chechk_cache_dir_writable():
+            sys.exit(1)
 
         asyncio.run(main())
     except KeyboardInterrupt:

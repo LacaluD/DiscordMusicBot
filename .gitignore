@@ -39,6 +39,8 @@ TEMP/
 *test.*
 content.*
 usefull_*.md
+docs/*.txt
+cache/
 
 
 # Other

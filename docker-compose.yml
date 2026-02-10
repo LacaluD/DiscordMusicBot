@@ -1,0 +1,54 @@
+services:
+  bot:
+    build: .
+    container_name: DiscordMusicBot
+    env_file:
+      - .env
+    restart: unless-stopped
+
+    # Security: Run as non-root user
+    user: "1000:1000"
+
+    # Security: Read-only root filesystem
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./logs:/app/logs
+      - ./cache:/app/cache
+    environment:
+      XDG_CACHE_HOME: /app/cache
+
+    # Security: Drop all capabilities
+    cap_drop:
+      - ALL
+
+    # Security: Additional hardening
+    security_opt:
+      - no-new-privileges:true
+
+    # Resource limits (recommended syntax)
+    deploy:
+      resources:
+        limits:
+          cpus: '0.35'
+          memory: 512M
+          pids: 64
+        reservations:
+          cpus: '0.15'
+          memory: 128M
+
+    healthcheck:
+      test: ["CMD", "python", "/app/src/utils/healthcheck.py"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+    # Explicit network (if not exposing externally)
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
