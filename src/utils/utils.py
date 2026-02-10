@@ -1,6 +1,7 @@
 """Side module contains all helping funcs"""
 
 import logging
+import time
 import asyncio
 import ctypes.util
 import os
@@ -48,6 +49,7 @@ class Helpers:
 
         if guild_id in vc_queues and vc_queues[guild_id]:
             item = vc_queues[guild_id].popleft()
+            # print(item)     # ('https://soundcloud.com/pontiacmadeddg/rule-1-feat-lil-yachty', 'Rule #1 (feat. Lil Yachty)', 'single')
 
             # New format: (webpage_url, title, type)
             if len(item) == 3 and item[2] in ('single', 'playlist'):
@@ -66,6 +68,7 @@ class Helpers:
                         # Extract FRESH stream URL right before playing
                         info = await asyncio.to_thread(YDL_SOLO.extract_info, webpage_url, download=False)
                         stream_url = info.get('url')
+                        duration = info.get('duration')
 
                         if not stream_url:
                             raise Exception("No stream URL found in info")
@@ -90,7 +93,7 @@ class Helpers:
                             await ctx.send(f"⛔ Failed to load '{title}' after {max_retries} attempts. Skipping...")
                             self.log.error(f"Full error for '{title}':")
 
-                            self.log.log_exception_short(e, level="error", limit=1)
+                            self.main_logger.log_exception_short(e, level="error", limit=1)
 
                             # Skip to next track
                             await self.play_next(ctx, vc_queues, bot, curr_track)
@@ -102,7 +105,15 @@ class Helpers:
                 # Old format (already created source)
                 source, title = item
 
-            curr_track[guild_id] = (source, title)
+            tmp = {
+                'source': source,
+                'title': title,
+                'duration': duration,
+                'start_time': time.time()
+            }
+
+            curr_track[guild_id] = tmp # created tuple istead of dict. In Process of redoing
+
 
             def after_callback(error):
                 if error:
@@ -327,6 +338,7 @@ class Helpers:
         # Store webpage URL and title
         vc_queues[guild_id].append((webpage_url, title, 'single'))
 
+        current_track[guild_id] = {}
         try:
             if not vc.is_playing():
                 await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
