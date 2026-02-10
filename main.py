@@ -58,7 +58,7 @@ if __name__ == "__main__":
 
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("Bot stopped manually!")
+        log.info("Recieved Ctrl+C Shuting Down!")
 
     # finally:
     #     pass

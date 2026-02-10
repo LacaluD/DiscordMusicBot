@@ -103,7 +103,6 @@ This section is optional, but can be helpful for contributors or people who want
 ## Future Improvements
 
 1) Add slash commands for better UX
-2) Add opportunity to add playlist or solo tracks automaticly (Testing)
 
 
 See the [LICENSE](LICENSE) file for full details.
