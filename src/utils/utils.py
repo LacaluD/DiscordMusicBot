@@ -172,7 +172,7 @@ class Helpers:
                 if discord.opus.is_loaded():
                     self.log.success(f"Opus loaded successfully from: {path}")
                     return True
-            except Exception:
+            except Exception:   # nosec: B112
                 continue
 
         # If not found sending Error

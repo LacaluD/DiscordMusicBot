@@ -12,10 +12,8 @@ from src.utils.constants import BOT_TOKEN, PYTHON_VERSION, OS_VERSION
 from src.utils.logger import MainLogger
 from src.utils.utils import Helpers
 
-from version import __version__
+from version import __version__, __commit__, __build__
 
-__commit__ = '__dev__'
-__build__ = '__dev__'
 
 async def main():
     """Init point for Bot"""

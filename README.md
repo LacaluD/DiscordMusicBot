@@ -9,20 +9,32 @@ DsMusicBot/
 │
 ├─ main.py     # Entry point
 │
+├─ configs/
+│   └─ bandit.yml
+│
 ├─ src/
 │   ├─ utils/
 │   │   ├─ utils.py
 │   │   ├─ constants.py
+│   │   ├─ healthcheck.py
 │   │   └─ logger.py
 │   │
 │   └─ bot/
 │      └─ bot_main.py
 │
 ├─ logs/
+│   └─ main.log
+│
+├─ docs/
+│   ├─ version.py
+│   └─ project_documentation.md
 │
 ├─ README.md
 ├─ LICENSE
 ├─ requirements.txt
+├─ Dockerfile
+├─ docker-compose.yml
+├─ .dockerignore
 └─ .gitignore
 ```
 

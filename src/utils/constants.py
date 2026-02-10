@@ -13,7 +13,7 @@ load_dotenv()
 BOT_TOKEN = os.getenv('BOT_TOKEN')
 
 BOT_NAME = "Discord Music Bot"
-BOT_PURPOSE = "Plays music in discord chanels throught a lot of platforms"
+BOT_PURPOSE = "Brings your favorite tunes to Discord channels from a variety of platforms"
 
 # Calculate and store python_version and OS_version as constant values
 PLATFORM = platform.system()

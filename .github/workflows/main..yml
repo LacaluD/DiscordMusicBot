@@ -42,7 +42,7 @@ jobs:
           autoflake --in-place --recursive --remove-all-unused-imports --exclude=venv .
           isort .
 
-      - name: Push version.py if changed
+      - name: Push everything what if were changed
         if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
@@ -66,20 +66,20 @@ jobs:
 
       - name: Write version.py
         run: |
-          VERSION=$(python -c "from version import __version__; print(__version__)")
+          VERSION=$(python -c "from docs.version import __version__; print(__version__)")
           BUILD_NUMBER=${GITHUB_RUN_NUMBER}
           COMMIT_SHA=$(git rev-parse --short HEAD)
 
-          echo "__version__ = '$VERSION'" > version.py
-          echo "__build__ = '$BUILD_NUMBER'" >> version.py
-          echo "__commit__ = '$COMMIT_SHA'" >> version.py
+          echo "__version__ = '$VERSION'" > docs/version.py
+          echo "__build__ = '$BUILD_NUMBER'" >> docs/version.py
+          echo "__commit__ = '$COMMIT_SHA'" >> docs/version.py
 
       - name: Push version.py if changed
         if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add version.py
+          git add docs/version.py
           git diff --cached --quiet || git commit -m "Update version.py [skip ci]"
           git push
 
