@@ -3,29 +3,46 @@
 import asyncio
 from collections import deque
 
-import discord
 import yt_dlp
-from discord.ext import commands
 from dotenv import load_dotenv
+from discord.ext import commands
+from discord import Embed
 
-from src.utils.constants import MAX_QUEUE, YDL_PLAYLISTS, YDL_SOLO
+from src.utils.utils import Helpers
+from src.utils.logger import MainLogger
+
 
 # loading env
 load_dotenv()
 
 
 class DiscordBot(commands.Cog):
-    def __init__(self, bot, helpers, m_logger):
+    def __init__(self, bot:commands.Bot, helpers: Helpers, m_logger: MainLogger):
         self.vc_queues = {}
         self.current_track = {}  # key = guild_id, value = (source, title)
         self.bot = bot
 
         self.helpers = helpers
-        self.main_logger = m_logger
+        self.main_logger= m_logger
+
+        # Centralized bot messages
+        self.MESSAGES = {
+            'skip': '⏩ Skipped current track.',
+            'pause': '⏸️ Paused playback.',
+            'resume': '▶️ Resumed playback.',
+            'clearq': '🧹 Cleared the queue.',
+            'empty_queue': 'ℹ️ Queue is empty.',
+            'nothing_playing': 'ℹ️ Nothing is playing.',
+            'nothing_to_resume': 'ℹ️ Nothing to resume.',
+            'only_on_server': "⚠️ This command can only be used in a server!",
+            'not_in_voice_ch': "⚠️ Bot is not in voice chanel",
+            'no_url': "❌ Paste the URL after `!play` command!",
+            'not_connected_to_chanel': "⛔ Bot is not connected to voice channel!"
+        }
 
     @commands.Cog.listener()
     async def on_ready(self):
-        print(f"Logged in as {self.bot.user}")
+        self.main_logger.logger.success(f"Successfully Logged in as {self.bot.user}")
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
@@ -35,7 +52,8 @@ class DiscordBot(commands.Cog):
                 del self.vc_queues[guild_id]
 
     @commands.command()
-    async def leave(self, ctx):
+    async def leave(self, ctx:commands.Context):
+        """Bot leaves the chanel"""
         guild_id = ctx.guild.id
         if ctx.voice_client:
             await ctx.voice_client.disconnect()
@@ -46,14 +64,18 @@ class DiscordBot(commands.Cog):
             if guild_id in self.current_track:
                 del self.current_track[guild_id]
         else:
-            await ctx.send("⚠️ Bot is not in voice chanel")
+            await ctx.send(self.MESSAGES['not_in_voice_ch'])
 
 
     @commands.command()
-    async def play(self, ctx, url=None):
+    async def play(self, ctx:commands.Context, url=None):
+        """Plays track/playlist in discord voice chanel.
+        Attributes
+
+        url: platform url."""
         # Check that cmd is used in server
         if ctx.guild is None:
-            await ctx.send("⚠️ This command can only be used in a server!")
+            await ctx.send(self.MESSAGES['only_on_server'])
             return
 
         # Checking if caller is in voice channel
@@ -62,34 +84,12 @@ class DiscordBot(commands.Cog):
 
         # Check if url is in the !play cmd
         if not url or url.isspace():
-            await ctx.send("❌ Paste the URL after `!play` command!")
+            await ctx.send(self.MESSAGES['no_url'])
             return
 
         # Handle voice connection
-        try:
-            if ctx.voice_client is None:
-                # Bot not connected, try to connect
-                if ctx.author.voice:
-                    try:
-                        vc = await asyncio.wait_for(
-                            ctx.author.voice.channel.connect(),
-                            timeout=10.0
-                        )
-                    except asyncio.TimeoutError:
-                        await ctx.send("⛔ Failed to connect to voice channel (timeout). Please try again.")
-                        return
-                else:
-                    await ctx.send("⚠️ You need to be in a voice channel!")
-                    return
-            elif ctx.voice_client.channel != ctx.author.voice.channel:
-                # Bot is in different channel, move it
-                await ctx.voice_client.move_to(ctx.author.voice.channel)
-                vc = ctx.voice_client
-            else:
-                # Already in correct channel
-                vc = ctx.voice_client
-        except Exception as e:
-            await ctx.send(f"⛔ Error connecting to voice channel: {e}")
+        vc = await self.helpers.handle_voice_conn(ctx=ctx)
+        if vc is None:
             return
 
         guild_id = ctx.guild.id
@@ -100,7 +100,7 @@ class DiscordBot(commands.Cog):
 
         # Checking if bot still in voice channel
         if not vc or not vc.is_connected():
-            await ctx.send("⛔ Bot is not connected to voice channel!")
+            await ctx.send(self.MESSAGES['not_connected_to_chanel'])
             return
 
         try:
@@ -114,97 +114,22 @@ class DiscordBot(commands.Cog):
             is_playlist = 'entries' in check_info and check_info['entries']
 
             if is_playlist:
-                # It's a playlist - get full info with YDL_PLAYLISTS
-                await ctx.send("🔄 Loading playlist...")
-                info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
-                entries = [e for e in info.get('entries', []) if e]
-                total_tracks = len(entries)
-
-                # Calculate how many tracks we can add
-                current_queue_size = len(self.vc_queues[guild_id])
-                available_slots = MAX_QUEUE - current_queue_size
-
-                if available_slots <= 0:
-                    await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-                    return
-
-                # Limit to available slots
-                tracks_to_add = min(len(entries), available_slots)
-                added_count = 0
-
-                for entry in entries[:tracks_to_add]:
-                    try:
-                        entry_title = entry.get('title', 'Unknown')
-                        # Get webpage_url for later extraction
-                        entry_webpage_url = entry.get('webpage_url') or entry.get('url')
-                        entry_id = entry.get('id')
-
-                        # Construct proper URL if needed
-                        if not entry_webpage_url and entry_id:
-                            if 'youtube' in url:
-                                entry_webpage_url = f"https://www.youtube.com/watch?v={entry_id}"
-                            elif 'soundcloud' in url:
-                                entry_webpage_url = entry.get('url', entry_id)
-
-                        if not entry_webpage_url:
-                            print(f"Skipping track without URL: {entry_title}")
-                            continue
-
-                        print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
-
-                        # Store webpage URL and title (not stream URL!)
-                        self.vc_queues[guild_id].append((entry_webpage_url, entry_title, 'playlist'))
-                        added_count += 1
-
-                    except Exception as e:
-                        print(f"Error adding track: {e}")
-                        self.main_logger.log_exception_short(e, level="error", limit=1)
-                        continue
-
-                # Send appropriate message
-                if added_count > 0:
-                    if total_tracks > tracks_to_add:
-                        await ctx.send(f"✅ Added {added_count} tracks from playlist (limited to {MAX_QUEUE} max). {total_tracks - added_count} tracks were skipped.")
-                    else:
-                        await ctx.send(f"✅ Added {added_count} tracks from playlist to queue.")
-
-                    # Start playing if not already playing
-                    if not vc.is_playing():
-                        await self.helpers.play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
-                else:
-                    await ctx.send("⛔ Failed to add tracks from playlist.")
+                await self.helpers.if_playlist(ctx=ctx, vc=vc, bot=self.bot,
+                    current_track=self.current_track,vc_queues=self.vc_queues, guild_id=guild_id, url=url)
 
             else:
                 # It's a single track
-                info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
-                title = info.get('title', 'Unknown')
-                webpage_url = info.get('webpage_url', url)
-
-                # Check queue limit
-                if len(self.vc_queues[guild_id]) >= MAX_QUEUE:
-                    await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-                    return
-
-                # Store webpage URL and title
-                self.vc_queues[guild_id].append((webpage_url, title, 'single'))
-
-                try:
-                    if not vc.is_playing():
-                        await self.helpers.play_next(ctx, vc_queues=self.vc_queues, bot=self.bot, curr_track=self.current_track)
-                    else:
-                        await ctx.send(f"✅ Added to queue: {title}")
-                except discord.errors.ClientException:
-                    await ctx.send("⚠️ Already playing audio.")
-                    return
+                await self.helpers.if_single_track(ctx=ctx, guild_id=guild_id, bot=self.bot,
+                    current_track=self.current_track,vc_queues=self.vc_queues, vc=vc, url=url)
 
         except Exception as e:
-            await ctx.send(f"⛔ Error during playback: {e}")
-            print(f"Full error: {e}")
+            await ctx.send(f"⛔ Error during playback: {e}")    # Remove when in prod or not on own server
             self.main_logger.log_exception_short(e, level="error", limit=1)
 
 
     @commands.command()
-    async def skip(self, ctx):
+    async def skip(self, ctx:commands.Context):
+        """Skips currently playing track"""
         vc = ctx.voice_client
 
         if not await self.helpers.check_if_in_same_channel(ctx):
@@ -212,33 +137,55 @@ class DiscordBot(commands.Cog):
 
         if vc and vc.is_playing():
             vc.stop()
-            await ctx.send("⏩ Skipped current track.")
+            await ctx.send(self.MESSAGES['skip'])
         else:
-            await ctx.send("ℹ️ Nothing is playing.")
+            await ctx.send(self.MESSAGES['nothing_playing'])
 
     @commands.command()
-    async def queue(self, ctx):
+    async def queue(self, ctx:commands.Context):
+        """Shows queue of tracks"""
         guild_id = ctx.guild.id
-        vc = ctx.voice_client
+        queue = self._get_queue(guild_id)
 
-        if not vc or guild_id not in self.vc_queues or not self.vc_queues[guild_id]:
-            await ctx.send("ℹ️ Queue is empty.")
+        if not queue and guild_id not in self.current_track:
+            await ctx.send(self.MESSAGES['empty_queue'])
             return
 
-        msg = ""
+        embed = Embed(
+            title="🎵 Music Queue",
+            color=0x3498db
+        )
+
+        # msg = ""
+
         if guild_id in self.current_track:
-            msg += f"🎵 Now playing: **{self.current_track[guild_id][1]}**\n\n"
+            current = self.current_track[guild_id][1]
+            embed.add_field(
+                name="Now Playing",
+                value=f"🎶 **{current}**",
+                inline=False
+            )
 
-        remaining = list(self.vc_queues[guild_id])
-        if remaining:
-            msg += "⬇️ Up next:\n" + "\n".join(f"{i+1}. {t[1]}" for i, t in enumerate(remaining))
-        else:
-            msg += "🚫 No more tracks in queue."
+        # remaining = list(queue)
 
-        await ctx.send(msg)
+        if queue:
+            queue_list = list(queue)
+            queue_text = "\n".join(
+                f"`{i+1}.` {track[1]}"
+                for i, track in enumerate(queue_list[:10])
+            )
+            embed.add_field(
+                name="Up Next",
+                value=queue_text,
+                inline=False
+            )
+            embed.set_footer(text=f"Total: {len(queue)} track(s)")
+
+        await ctx.send(embed=embed)
 
     @commands.command()
-    async def pause(self, ctx):
+    async def pause(self, ctx:commands.Context):
+        """Pause playback"""
         vc = ctx.voice_client
 
         if not await self.helpers.check_if_in_same_channel(ctx):
@@ -246,12 +193,13 @@ class DiscordBot(commands.Cog):
 
         if vc and vc.is_playing():
             vc.pause()
-            await ctx.send("⏸️ Paused playback.")
+            await ctx.send(self.MESSAGES['pause'])
         else:
-            await ctx.send("ℹ️ Nothing is playing.")
+            await ctx.send(self.MESSAGES['nothing_playing'])
 
     @commands.command()
-    async def resume(self, ctx):
+    async def resume(self, ctx:commands.Context):
+        """Resume playback"""
         vc = ctx.voice_client
 
         if not await self.helpers.check_if_in_same_channel(ctx):
@@ -259,25 +207,35 @@ class DiscordBot(commands.Cog):
 
         if vc and vc.is_paused():
             vc.resume()
-            await ctx.send("▶️ Resumed playback.")
+            await ctx.send(self.MESSAGES['resume'])
         else:
-            await ctx.send("ℹ️ Nothing to resume.")
+            await ctx.send(self.MESSAGES['nothing_to_resume'])
 
     @commands.command()
-    async def clearq(self, ctx):
+    async def clearq(self, ctx: commands.Context):
+        """Clear the queue of tracks"""
         guild_id = ctx.guild.id
-        if guild_id in self.vc_queues and self.vc_queues[guild_id]:
+        queue = self._get_queue(guild_id)
+
+        if queue:
+            count = len(queue)
             self.vc_queues[guild_id].clear()
-            await ctx.send("🧹 Cleared the queue.")
+            await ctx.send(f"🧹 Cleared **{count}** track(s) from queue.")
         else:
-            await ctx.send("ℹ️ Queue is already empty.")
+            await ctx.send(self.MESSAGES['empty_queue'])
 
     @commands.command()
-    async def now(self, ctx):
+    async def now(self, ctx:commands.Context):
+        """Shows currently playing track"""
         guild_id = ctx.guild.id
 
         if guild_id in self.current_track:
             title = self.current_track[guild_id][1]
             await ctx.send(f"🎵 Currently playing: {title}")
         else:
-            await ctx.send("ℹ️ Nothing is playing right now.")
+            await ctx.send(self.MESSAGES['nothing_playing'])
+
+
+    def _get_queue(self, guild_id: int) -> list:
+        """Безопасное получение очереди гильдии"""
+        return self.vc_queues.get(guild_id, [])

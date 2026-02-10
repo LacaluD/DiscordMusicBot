@@ -1,13 +1,17 @@
 """Side module contains all helping funcs"""
 
+import logging
 import asyncio
 import ctypes.util
 import os
 from pathlib import Path
 
 import discord
+from discord.ext import commands
+from discord import VoiceChannel, VoiceClient
 
-from src.utils.constants import CACHE_DIR, PLATFORM, YDL_SOLO
+from src.utils.logger import MainLogger
+from src.utils.constants import CACHE_DIR, PLATFORM, YDL_SOLO, YDL_PLAYLISTS, MAX_QUEUE
 
 
 class Helpers:
@@ -15,11 +19,11 @@ class Helpers:
     Temporary utility class for helper functions.
     Will be refactored when the project grows.
     """
-    def __init__(self, log, m_logger):
+    def __init__(self, log: logging.Logger, m_logger: MainLogger):
         self.log = log
         self.main_logger = m_logger
 
-    async def check_if_in_same_channel(self, ctx):
+    async def check_if_in_same_channel(self, ctx:commands.Context):
         # Checking ig caller is in voice chanel
         author_ch = getattr(ctx.author.voice, 'channel', None)
         if not author_ch:
@@ -35,7 +39,7 @@ class Helpers:
         return True
 
 
-    async def play_next(self, ctx, vc_queues, bot, curr_track: dict):
+    async def play_next(self, ctx:commands.Context, vc_queues, bot, curr_track: dict):
         guild_id = ctx.guild.id
         vc = ctx.voice_client
 
@@ -125,7 +129,7 @@ class Helpers:
             await ctx.send("👋 Queue ended, leaving voice channel.")
 
 
-    def after_playing(self, err, ctx, bot, curr_track, vc_q):
+    def after_playing(self, err, ctx:commands.Context, bot, curr_track, vc_q):
         if err:
             self.log.error(f"Playback error: {err}")
         else:
@@ -212,3 +216,122 @@ class Helpers:
         except Exception as e:
             self.log.warning(f"Cannot write to cache directory: {e}")
             return False
+
+    async def if_playlist(self, ctx:commands.Context,
+            vc:VoiceChannel | VoiceClient, bot,current_track:dict, vc_queues:dict, guild_id:int, url:str):
+        # It's a playlist - get full info with YDL_PLAYLISTS
+        await ctx.send("🔄 Loading playlist...")
+        info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
+        entries = [e for e in info.get('entries', []) if e]
+        total_tracks = len(entries)
+
+        # Calculate how many tracks we can add
+        current_queue_size = len(vc_queues[guild_id])
+        available_slots = MAX_QUEUE - current_queue_size
+
+        if available_slots <= 0:
+            await ctx.send("⚠️ Queue is full! Max 10 tracks.")
+            return
+
+        # Limit to available slots
+        tracks_to_add = min(len(entries), available_slots)
+        added_count = 0
+
+        for entry in entries[:tracks_to_add]:
+            try:
+                entry_title = entry.get('title', 'Unknown')
+                # Get webpage_url for later extraction
+                entry_webpage_url = entry.get('webpage_url') or entry.get('url')
+                entry_id = entry.get('id')
+
+                # Construct proper URL if needed
+                if not entry_webpage_url and entry_id:
+                    if 'youtube' in url:
+                        entry_webpage_url = f"https://www.youtube.com/watch?v={entry_id}"
+                    elif 'soundcloud' in url:
+                        entry_webpage_url = entry.get('url', entry_id)
+
+                if not entry_webpage_url:
+                    self.log.warning(f"Skipping track without URL: {entry_title}")
+                    continue
+
+                print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
+
+                # Store webpage URL and title (not stream URL!)
+                vc_queues[guild_id].append((entry_webpage_url, entry_title, 'playlist'))
+                added_count += 1
+
+            except Exception as e:
+                # print(f"Error adding track: {e}")
+                self.main_logger.log_exception_short(e, level="error", limit=1)
+                continue
+
+        # Send appropriate message
+        if added_count > 0:
+            if total_tracks > tracks_to_add:
+                await ctx.send(f"✅ Added {added_count} tracks from playlist "
+                    f"(limited to {MAX_QUEUE} max). {total_tracks - added_count} tracks were skipped.")
+            else:
+                await ctx.send(f"✅ Added {added_count} tracks from playlist to queue.")
+
+            # Start playing if not already playing
+            if not vc.is_playing():
+                await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
+        else:
+            await ctx.send("⛔ Failed to add tracks from playlist.")
+
+    async def handle_voice_conn(self, ctx:commands.Context):
+        # Handle voice connection
+        try:
+            if ctx.voice_client is None:
+                # Bot not connected, try to connect
+                if ctx.author.voice:
+                    try:
+                        vc = await asyncio.wait_for(
+                            ctx.author.voice.channel.connect(),
+                            timeout=10.0
+                        )
+                        return vc
+                    except asyncio.TimeoutError:
+                        await ctx.send("⛔ Failed to connect to voice channel (timeout). Please try again.")
+                        return None
+                else:
+                    await ctx.send("⚠️ You need to be in a voice channel!")
+                    return None
+            elif ctx.voice_client.channel != ctx.author.voice.channel:
+                # Bot is in different channel, move it
+                await ctx.voice_client.move_to(ctx.author.voice.channel)
+                vc = ctx.voice_client
+                return vc
+            else:
+                # Already in correct channel
+                vc = ctx.voice_client
+                return vc
+        except Exception as e:
+            await ctx.send(f"⛔ Error connecting to voice channel: {e}")
+            return None
+
+
+    async def if_single_track(self, ctx:commands.Context, guild_id:int,
+            bot, current_track:dict, vc_queues:dict, vc:VoiceChannel | VoiceClient, url:str):
+        # It's a single track
+        info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
+        title = info.get('title', 'Unknown')
+        webpage_url = info.get('webpage_url', url)
+
+        # Check queue limit
+        if len(vc_queues[guild_id]) >= MAX_QUEUE:
+            await ctx.send("⚠️ Queue is full! Max 10 tracks.")
+            return
+
+        # Store webpage URL and title
+        vc_queues[guild_id].append((webpage_url, title, 'single'))
+
+        try:
+            if not vc.is_playing():
+                await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
+            else:
+                await ctx.send(f"✅ Added to queue: {title}")
+        except discord.errors.ClientException:
+            await ctx.send("⚠️ Already playing audio.")
+            return
