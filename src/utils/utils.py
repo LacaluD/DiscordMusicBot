@@ -184,7 +184,11 @@ class Helpers:
         # trying to load
         for path in search_paths:
             try:
-                discord.opus.load_opus(path)
+                if PLATFORM == "Windows":
+                    discord.opus.load_opus("C:\\Progs\\msys2\\home\\User\\opus\\.libs\\libopus-0.dll")
+                else:
+                    discord.opus.load_opus(path)
+
                 if discord.opus.is_loaded():
                     self.log.success(f"Opus loaded successfully from: {path}")
                     return True
@@ -198,6 +202,8 @@ class Helpers:
         elif PLATFORM == "Linux":
             print("Install with: apt-get install libopus0 libopus-dev")
             self.log.info("Install with: apt-get install libopus0 libopus-dev")
+        elif PLATFORM == "Windows":
+            self.log.info("Install opus library")
         else:
             self.log.info("Unknown OS — install libopus manually.")
 

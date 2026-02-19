@@ -24,7 +24,7 @@ class DiscordBot(commands.Cog):
         self.current_track = {}  # key = guild_id, value = (source, title)
         self.now_playing_messages = {} # {guild_id: [message1, message2, ...]}
         self.MAX_EMBEDS_PER_GUILD = 3  # Max Embeds qty per server
-        self.deleted_messages = set()  # ← ДОБАВИТЬ ЭТО
+        self.deleted_messages = set()
 
         self.bot = bot
         self.helpers = helpers
