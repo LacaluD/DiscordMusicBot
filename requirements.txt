@@ -14,7 +14,7 @@ async-timeout==5.0.1
     # via aiohttp
 attrs==25.4.0
     # via aiohttp
-discord-py==2.6.4
+discord-py==2.7.1
     # via -r requirements.in
 dotenv==0.9.9
     # via -r requirements.in
