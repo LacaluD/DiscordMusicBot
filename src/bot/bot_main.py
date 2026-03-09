@@ -30,6 +30,8 @@ class DiscordBot(commands.Cog):
         self.helpers = helpers
         self.main_logger= m_logger
 
+        self.voice_lock = asyncio.Lock()
+
         # Centralized bot messages
         self.MESSAGES = {
             'skip': '⏩ Skipped current track.',
@@ -99,9 +101,11 @@ class DiscordBot(commands.Cog):
             return
 
         # Handle voice connection
-        vc = await self.helpers.handle_voice_conn(ctx=ctx)
-        if vc is None:
-            return
+        async with self.voice_lock:
+            vc = await self.helpers.handle_voice_conn(ctx)
+
+            if vc is None:
+                return
 
         guild_id = ctx.guild.id
 
@@ -543,6 +547,49 @@ class DiscordBot(commands.Cog):
             print(f"[ERROR] Command {ctx.command} failed: {error}")
             # Можно добавить:
             # await ctx.send("❌ An error occurred.")
+
+    @commands.command()
+    async def voicetest(self, ctx: commands.Context):
+        """Test voice connection and report status"""
+        if not ctx.author.voice:
+            await ctx.send("⚠️ You must be in a voice channel to test!")
+            return
+
+        guild_id = ctx.guild.id
+        channel = ctx.author.voice.channel
+
+        embed = Embed(title="🔊 Voice Connection Diagnostic", color=0x3498db)
+        
+        # Try to connect
+        try:
+            embed.add_field(name="Status", value="🔄 Attempting connection…", inline=False)
+            msg = await ctx.send(embed=embed)
+            
+            vc = await self.helpers.handle_voice_conn(ctx)
+            
+            if vc and vc.is_connected():
+                embed.clear_fields()
+                embed.color = 0x2ecc71
+                embed.add_field(name="Status", value="✅ Connected successfully", inline=False)
+                embed.add_field(name="Channel", value=f"{channel.name}", inline=True)
+                embed.add_field(name="Guild ID", value=f"{guild_id}", inline=True)
+                embed.add_field(name="Latency", value=f"{vc.latency*1000:.1f}ms", inline=True)
+                
+                # Clean up
+                await vc.disconnect()
+            else:
+                embed.clear_fields()
+                embed.color = 0xe74c3c
+                embed.add_field(name="Status", value="❌ Connection failed", inline=False)
+                embed.add_field(name="Details", value="Voice client could not establish websocket", inline=False)
+        
+        except Exception as e:
+            embed.clear_fields()
+            embed.color = 0xe74c3c
+            embed.add_field(name="Status", value="❌ Test failed with exception", inline=False)
+            embed.add_field(name="Error", value=f"`{type(e).__name__}: {str(e)[:100]}`", inline=False)
+        
+        await msg.edit(embed=embed)
 
     # Calling automaticly on every cmd
     async def cog_check(self, ctx: commands.Context) -> bool:

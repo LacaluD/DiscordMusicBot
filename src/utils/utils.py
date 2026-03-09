@@ -44,8 +44,16 @@ class Helpers:
         guild_id = ctx.guild.id
         vc = ctx.voice_client
 
+        # if our voice client is gone we try to reconnect once (user might still be in channel)
         if not vc or not vc.is_connected():
-            return
+            vc = await self.handle_voice_conn(ctx)
+            if not vc or not vc.is_connected():
+                # unable to reconnect - clear state to avoid infinite loop
+                if guild_id in vc_queues:
+                    del vc_queues[guild_id]
+                if guild_id in curr_track:
+                    del curr_track[guild_id]
+                return
 
         if guild_id in vc_queues and vc_queues[guild_id]:
             item = vc_queues[guild_id].popleft()
@@ -297,36 +305,78 @@ class Helpers:
         else:
             await ctx.send("⛔ Failed to add tracks from playlist.")
 
-    async def handle_voice_conn(self, ctx:commands.Context):
-        # Handle voice connection
-        try:
-            if ctx.voice_client is None:
-                # Bot not connected, try to connect
-                if ctx.author.voice:
-                    try:
-                        vc = await asyncio.wait_for(
-                            ctx.author.voice.channel.connect(),
-                            timeout=10.0
-                        )
-                        return vc
-                    except asyncio.TimeoutError:
-                        await ctx.send("⛔ Failed to connect to voice channel (timeout). Please try again.")
-                        return None
-                else:
-                    await ctx.send("⚠️ You need to be in a voice channel!")
-                    return None
-            elif ctx.voice_client.channel != ctx.author.voice.channel:
-                # Bot is in different channel, move it
-                await ctx.voice_client.move_to(ctx.author.voice.channel)
-                vc = ctx.voice_client
-                return vc
-            else:
-                # Already in correct channel
-                vc = ctx.voice_client
-                return vc
-        except Exception as e:
-            await ctx.send(f"⛔ Error connecting to voice channel: {e}")
+    async def handle_voice_conn(self, ctx: commands.Context):
+        # user must be in voice
+        if not ctx.author.voice:
+            await ctx.send("⚠️ You need to be in a voice channel!")
             return None
+
+        channel = ctx.author.voice.channel
+        vc = ctx.guild.voice_client
+
+        # try a handful of times in case voice websocket dies (4017 etc.)
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
+            try:
+                # bot not connected
+                if vc is None:
+                    await asyncio.sleep(1)
+                    vc = await asyncio.wait_for(
+                        channel.connect(),
+                        timeout=10.0
+                    )
+                    # give the websocket a moment to complete handshake; if it fails
+                    # the voice client will disconnect almost immediately
+                    await asyncio.sleep(1)
+                    if not vc.is_connected():
+                        # raise to trigger retry logic
+                        raise discord.errors.ConnectionClosed(vc.ws, shard_id=None, code=4017)
+                    return vc
+
+                # bot in different channel
+                if vc.channel != channel:
+                    await vc.move_to(channel)
+                    return vc
+
+                # already connected
+                return vc
+
+            except discord.errors.ConnectionClosed as exc:
+                # most common re‑connectable error during handshake
+                self.log.warning(
+                    f"voice websocket closed on attempt {attempt}/{max_attempts} "
+                    f"(code={getattr(exc, 'code', 'unknown')}); retrying"
+                )
+                if vc:
+                    try:
+                        await vc.disconnect(force=True)
+                    except Exception:
+                        pass
+                    vc = None
+                await asyncio.sleep(1)
+                continue
+
+            except asyncio.TimeoutError:
+                await ctx.send("⛔ Failed to connect to voice channel (timeout).")
+                return None
+
+            except Exception as e:
+                # force reconnect if session broken
+                if vc:
+                    try:
+                        await vc.disconnect(force=True)
+                        await asyncio.sleep(1)
+                        vc = await channel.connect()
+                        return vc
+                    except Exception:
+                        pass
+
+                await ctx.send(f"⛔ Voice connection error: {e}")
+                return None
+
+        # if we exit the loop without returning, connection attempts failed
+        await ctx.send("⛔ Voice connection failed after multiple attempts. Try again later.")
+        return None
 
 
     async def if_single_track(self, ctx:commands.Context, guild_id:int,
