@@ -5,13 +5,15 @@ import time
 from collections import deque
 
 import yt_dlp
+import itertools
 from dotenv import load_dotenv
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 from discord import Embed
 
 from src.utils.utils import Helpers
 from src.utils.logger import MainLogger
+from src.utils.constants import YDL_SOLO
 
 
 # loading env
@@ -25,6 +27,8 @@ class DiscordBot(commands.Cog):
         self.now_playing_messages = {} # {guild_id: [message1, message2, ...]}
         self.MAX_EMBEDS_PER_GUILD = 3  # Max Embeds qty per server
         self.deleted_messages = set()
+        self.now_playing_tasks = {}  # {guild_id: task}
+        self.pause_counts = {}  # {guild_id: int}
 
         self.bot = bot
         self.helpers = helpers
@@ -46,6 +50,97 @@ class DiscordBot(commands.Cog):
             'no_url': "❌ Paste the URL after `!play` command!",
             'not_connected_to_chanel': "⛔ Bot is not connected to voice channel!"
         }
+
+
+    @tasks.loop(seconds=5.0)
+    async def _update_now_playing(self, guild_id: int, message: discord.Message, initial_title: str, start_update_count: int):
+        """Background task to update now playing embed"""
+        update_count = start_update_count
+        max_updates = 30
+
+        while update_count < max_updates:
+            update_count += 1
+
+            # Check if message was deleted
+            if message.id in self.deleted_messages:
+                break
+
+            vc = discord.utils.get(self.bot.voice_clients, guild__id=guild_id)
+
+            # Check connection
+            if not vc or not vc.is_connected():
+                try:
+                    await message.delete()
+                except:
+                    pass
+                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                    self.now_playing_messages[guild_id].remove(message)
+                break
+
+            # Check if track changed
+            if guild_id not in self.current_track:
+                try:
+                    await message.delete()
+                except:
+                    pass
+                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                    self.now_playing_messages[guild_id].remove(message)
+                break
+
+            current_title = self.current_track[guild_id].get('title')
+            if current_title != initial_title:
+                try:
+                    await message.delete()
+                except:
+                    pass
+                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                    self.now_playing_messages[guild_id].remove(message)
+                break
+
+            # Check if track ended
+            progress = self.get_playback_progress(guild_id)
+            if progress:
+                if not (vc and vc.is_paused()):
+                    if progress['percentage'] >= 99 or progress['elapsed'] >= progress['duration']:
+                        try:
+                            await message.delete()
+                        except:
+                            pass
+                        if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                            self.now_playing_messages[guild_id].remove(message)
+                        break
+
+            # Handle pause
+            if vc and vc.is_paused():
+                self.pause_counts[guild_id] = self.pause_counts.get(guild_id, 0) + 1
+                if self.pause_counts[guild_id] > 3:
+                    try:
+                        embed = await self._create_now_playing_embed(guild_id)
+                        footer = embed.footer.text if embed.footer else ""
+                        embed.set_footer(text=f"{footer} • Updates stopped (paused)")
+                        await message.edit(embed=embed)
+                    except:
+                        pass
+                    break
+            else:
+                if guild_id in self.pause_counts:
+                    del self.pause_counts[guild_id]
+
+            # Update embed
+            try:
+                embed = await self._create_now_playing_embed(guild_id)
+                await message.edit(embed=embed)
+            except discord.NotFound:
+                break
+            except discord.Forbidden:
+                break
+            except Exception as e:
+                print(f"[ERROR] Failed to update now playing: {e}")
+                break
+
+        # Cleanup
+        if guild_id in self.now_playing_tasks:
+            del self.now_playing_tasks[guild_id]
 
 
     @commands.Cog.listener()
@@ -120,8 +215,15 @@ class DiscordBot(commands.Cog):
 
         try:
             # First, check if it's a playlist using extract_flat
+            # check_info = await asyncio.to_thread(
+            #     yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}).extract_info,
+            #     url,
+            #     download=False
+            # )
+
+            # Should be more optimized by calls (~30 ms per call.)
             check_info = await asyncio.to_thread(
-                yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}).extract_info,
+                YDL_SOLO.extract_info,
                 url,
                 download=False
             )
@@ -172,18 +274,22 @@ class DiscordBot(commands.Cog):
         )
 
         if guild_id in self.current_track:
-            current = self.current_track[guild_id]['title']
-            embed.add_field(
-                name="Now Playing",
-                value=f"🎶 **{current}**",
-                inline=False
-            )
+            current = self.current_track[guild_id].get('title')
+            if current:
+                embed.add_field(
+                    name="Now Playing",
+                    value=f"🎶 **{current}**",
+                    inline=False
+                )
 
         if queue:
-            queue_list = list(queue)
+            # queue_list = list(queue)
+            # islice should be more optimized
+            queue_list = itertools.islice(queue, 10)
+
             queue_text = "\n".join(
                 f"`{i+1}.` {track[1]}"
-                for i, track in enumerate(queue_list[:10])
+                for i, track in enumerate(queue_list)
             )
             embed.add_field(
                 name="Up Next",
@@ -310,85 +416,13 @@ class DiscordBot(commands.Cog):
                     if message in self.now_playing_messages[guild_id]:
                         self.now_playing_messages[guild_id].remove(message)
                         # print(f"[DEBUG] Сообщение удалено из списка. Осталось: {len(self.now_playing_messages[guild_id])}")
+                        self.main_logger.logger.debug(f"Message removed from list. Remaining: {len(self.now_playing_messages[guild_id])}")
             except Exception as e:
                 print(f"[DEBUG] Cleanup error: {e}")
 
-        for update_count in range(MAX_UPDATES):
-            await asyncio.sleep(UPDATE_INTERVAL)
-
-            # КРИТИЧНО: Проверяем, не было ли это сообщение удалено принудительно
-            if message.id in self.deleted_messages:
-                # print(f"[DEBUG] Сообщение {message.id} было удалено принудительно, прерываем цикл")
-                self.deleted_messages.discard(message.id)  # Очищаем из set
-                break
-
-            vc = discord.utils.get(self.bot.voice_clients, guild__id=guild_id)
-
-            # 1. Проверка подключения
-            if not vc or not vc.is_connected():
-                # print(f"[DEBUG] Бот не подключен к голосовому каналу")
-                await cleanup_message()
-                break
-
-            # 2. Проверка существования трека
-            if guild_id not in self.current_track:
-                # print(f"[DEBUG] Трек не найден в current_track")
-                await cleanup_message()
-                break
-
-            # 3. Проверка смены трека
-            current_track_title = self.current_track[guild_id].get('title')
-            if current_track_title != initial_track:
-                # print(f"[DEBUG] Трек сменился: {initial_track} -> {current_track_title}")
-                await cleanup_message()
-                break
-
-            # 4. Проверка окончания трека
-            progress = self.get_playback_progress(guild_id)
-            if progress:
-                if not (vc and vc.is_paused()):
-                    if progress['percentage'] >= 99 or progress['elapsed'] >= progress['duration']:
-                        # print(f"[DEBUG] Трек закончился (>=99%)")
-                        await asyncio.sleep(2)
-                        await cleanup_message()
-                        break
-
-            # 5. Обработка паузы
-            if vc and vc.is_paused():
-                pause_count += 1
-                if pause_count > 3:
-                    try:
-                        embed = await self._create_now_playing_embed(guild_id)
-                        footer = embed.footer.text if embed.footer else ""
-                        embed.set_footer(text=f"{footer} • Updates stopped (paused)")
-                        await message.edit(embed=embed)
-                        # print(f"[DEBUG] Обновления остановлены (пауза)")
-                    except Exception as e:
-                        print(f"[DEBUG] Could not update paused embed: {e}")
-                    break
-            else:
-                pause_count = 0
-
-            # 6. Обновление embed
-            try:
-                embed = await self._create_now_playing_embed(guild_id)
-                await message.edit(embed=embed)
-                # Убираем лишний принт прогресса отсюда
-            except discord.NotFound:
-                # print(f"[DEBUG] Сообщение не найдено (удалено вручную?)")
-                if guild_id in self.now_playing_messages:
-                    if message in self.now_playing_messages[guild_id]:
-                        self.now_playing_messages[guild_id].remove(message)
-                        # print(f"[DEBUG] Удалено из списка")
-                break
-            except discord.Forbidden:
-                # print(f"[DEBUG] Нет прав для редактирования")
-                break
-            except Exception as e:
-                print(f"[ERROR] Failed to update now playing: {e}")
-                break
-
-        # print(f"[DEBUG] Цикл обновления завершён для сообщения {message.id}")
+        # Start background update task
+        task = self._update_now_playing.start(guild_id, message, initial_track, 0)
+        self.now_playing_tasks[guild_id] = task
 
     async def _create_now_playing_embed(self, guild_id):
         """Создаёт embed для now playing"""
@@ -462,8 +496,7 @@ class DiscordBot(commands.Cog):
         if not seconds:
             return "0:00"
         seconds = int(seconds)
-        minutes = seconds // 60
-        secs = seconds % 60
+        minutes, secs = divmod(seconds, 60)
         return f"{minutes}:{secs:02d}"
 
     def create_progress_bar(self, percentage, length=25):
@@ -478,15 +511,15 @@ class DiscordBot(commands.Cog):
             return '▰' * length
         else:
             # Используем разные символы для плавности
-            bar = ''
+            bar_parts = []
             for i in range(length):
                 if i < filled - 1:
-                    bar += '▰'
+                    bar_parts.append('▰')
                 elif i == filled - 1:
-                    bar += '🔘'  # Головка ползунка
+                    bar_parts.append('🔘')  # Головка ползунка
                 else:
-                    bar += '▱'
-            return bar
+                    bar_parts.append('▱')
+            return ''.join(bar_parts)
 
     def get_playback_progress(self, guild_id):
         """Получить прогресс воспроизведения"""
@@ -531,7 +564,7 @@ class DiscordBot(commands.Cog):
             await ctx.send(f"⏱️ Slow down! Try again in {error.retry_after:.1f}s")
             return    # Stoping processing other cmds
 
-        # Обрабатываем отсутствие прав
+        # Обрабатываем отсутствие прав. Will be used in future
         # Need to create rights to call cmds
         # elif isinstance(error, commands.MissingPermissions):
         #     await ctx.send("❌ You don't have permission to use this command.")
@@ -547,6 +580,7 @@ class DiscordBot(commands.Cog):
             print(f"[ERROR] Command {ctx.command} failed: {error}")
             # Можно добавить:
             # await ctx.send("❌ An error occurred.")
+            self.main_logger.logger.error(f"[ERROR] Command {ctx.command} failed: {error}")
 
     @commands.command()
     async def voicetest(self, ctx: commands.Context):

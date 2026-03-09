@@ -93,6 +93,10 @@ if __name__ == "__main__":
         try:
             asyncio.run(main())
             break  # normal exit
+
+        except KeyboardInterrupt:
+            break
+
         except BaseException as e:
             # Check if this is a 4017 voice error in any form
             is_voice_4017 = False

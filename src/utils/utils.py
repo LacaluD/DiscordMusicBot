@@ -154,7 +154,7 @@ class Helpers:
         else:
             vc = ctx.voice_client
             if vc and vc.is_connected():
-                bot.loop.create_task(self.play_next(ctx, vc_queues=vc_q, bot=bot, curr_track=curr_track))
+                asyncio.create_task(self.play_next(ctx, vc_queues=vc_q, bot=bot, curr_track=curr_track))
 
 
     def load_opus(self):
