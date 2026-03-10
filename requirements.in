@@ -1,4 +1,4 @@
-discord.py
+discord.py[voice]
 yt_dlp
-dotenv
+python-dotenv
 loguru

@@ -4,7 +4,6 @@ import asyncio
 import time
 from collections import deque
 
-import yt_dlp
 import itertools
 from dotenv import load_dotenv
 import discord
@@ -593,14 +592,14 @@ class DiscordBot(commands.Cog):
         channel = ctx.author.voice.channel
 
         embed = Embed(title="🔊 Voice Connection Diagnostic", color=0x3498db)
-        
+
         # Try to connect
         try:
             embed.add_field(name="Status", value="🔄 Attempting connection…", inline=False)
             msg = await ctx.send(embed=embed)
-            
+
             vc = await self.helpers.handle_voice_conn(ctx)
-            
+
             if vc and vc.is_connected():
                 embed.clear_fields()
                 embed.color = 0x2ecc71
@@ -608,7 +607,7 @@ class DiscordBot(commands.Cog):
                 embed.add_field(name="Channel", value=f"{channel.name}", inline=True)
                 embed.add_field(name="Guild ID", value=f"{guild_id}", inline=True)
                 embed.add_field(name="Latency", value=f"{vc.latency*1000:.1f}ms", inline=True)
-                
+
                 # Clean up
                 await vc.disconnect()
             else:
@@ -616,13 +615,13 @@ class DiscordBot(commands.Cog):
                 embed.color = 0xe74c3c
                 embed.add_field(name="Status", value="❌ Connection failed", inline=False)
                 embed.add_field(name="Details", value="Voice client could not establish websocket", inline=False)
-        
+
         except Exception as e:
             embed.clear_fields()
             embed.color = 0xe74c3c
             embed.add_field(name="Status", value="❌ Test failed with exception", inline=False)
             embed.add_field(name="Error", value=f"`{type(e).__name__}: {str(e)[:100]}`", inline=False)
-        
+
         await msg.edit(embed=embed)
 
     # Calling automaticly on every cmd
