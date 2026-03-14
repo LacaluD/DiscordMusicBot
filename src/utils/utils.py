@@ -134,9 +134,9 @@ class Helpers:
             item = vc_queues[guild_id].popleft()
             # print(item)     # ('https://soundcloud.com/pontiacmadeddg/rule-1-feat-lil-yachty', 'Rule #1 (feat. Lil Yachty)', 'single')
 
-            # New format: (webpage_url, title, type)
-            if len(item) == 3 and item[2] in ('single', 'playlist'):
-                webpage_url, title, track_type = item
+            # New format: (webpage_url, title, type[, duration])
+            if len(item) >= 3 and item[2] in ('single', 'playlist'):
+                webpage_url, title, track_type = item[:3]
 
                 print(f"\n{'='*60}")
                 print(f"Attempting to play: {title}")
@@ -295,9 +295,9 @@ class Helpers:
             item = vc_queues[guild_id].popleft()
             # print(item)     # ('https://soundcloud.com/pontiacmadeddg/rule-1-feat-lil-yachty', 'Rule #1 (feat. Lil Yachty)', 'single')
 
-            # New format: (webpage_url, title, type)
-            if len(item) == 3 and item[2] in ('single', 'playlist'):
-                webpage_url, title, track_type = item
+            # New format: (webpage_url, title, type[, duration])
+            if len(item) >= 3 and item[2] in ('single', 'playlist'):
+                webpage_url, title, track_type = item[:3]
 
                 print(f"\n{'='*60}")
                 print(f"Attempting to play: {title}")
@@ -470,71 +470,71 @@ class Helpers:
             self.log.warning(f"Cannot write to cache directory: {e}")
             return False
 
-    async def if_playlist(self, ctx: commands.Context,
-                          vc: Union[VoiceChannel, VoiceClient], bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], guild_id: int, url: str) -> None:
-        # It's a playlist - get full info with YDL_PLAYLISTS
-        await ctx.send("🔄 Loading playlist...")
-        info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
-        entries = [e for e in info.get('entries', []) if e]
-        total_tracks = len(entries)
+    # async def if_playlist(self, ctx: commands.Context,
+    #                       vc: Union[VoiceChannel, VoiceClient], bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], guild_id: int, url: str) -> None:
+    #     # It's a playlist - get full info with YDL_PLAYLISTS
+    #     await ctx.send("🔄 Loading playlist...")
+    #     info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
+    #     entries = [e for e in info.get('entries', []) if e]
+    #     total_tracks = len(entries)
 
-        # Calculate how many tracks we can add
-        current_queue_size = len(vc_queues[guild_id])
-        available_slots = MAX_QUEUE - current_queue_size
+    #     # Calculate how many tracks we can add
+    #     current_queue_size = len(vc_queues[guild_id])
+    #     available_slots = MAX_QUEUE - current_queue_size
 
-        if available_slots <= 0:
-            await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-            return
+    #     if available_slots <= 0:
+    #         await ctx.send("⚠️ Queue is full! Max 10 tracks.")
+    #         return
 
-        # Limit to available slots
-        tracks_to_add = min(len(entries), available_slots)
-        added_count = 0
+    #     # Limit to available slots
+    #     tracks_to_add = min(len(entries), available_slots)
+    #     added_count = 0
 
-        for entry in entries[:tracks_to_add]:
-            try:
-                entry_title = entry.get('title', 'Unknown')
-                # Get webpage_url for later extraction
-                entry_webpage_url = entry.get(
-                    'webpage_url') or entry.get('url')
-                entry_id = entry.get('id')
+    #     for entry in entries[:tracks_to_add]:
+    #         try:
+    #             entry_title = entry.get('title', 'Unknown')
+    #             # Get webpage_url for later extraction
+    #             entry_webpage_url = entry.get(
+    #                 'webpage_url') or entry.get('url')
+    #             entry_id = entry.get('id')
 
-                # Construct proper URL if needed
-                if not entry_webpage_url and entry_id:
-                    if 'youtube' in url:
-                        entry_webpage_url = f"https://www.youtube.com/watch?v={entry_id}"
-                    elif 'soundcloud' in url:
-                        entry_webpage_url = entry.get('url', entry_id)
+    #             # Construct proper URL if needed
+    #             if not entry_webpage_url and entry_id:
+    #                 if 'youtube' in url:
+    #                     entry_webpage_url = f"https://www.youtube.com/watch?v={entry_id}"
+    #                 elif 'soundcloud' in url:
+    #                     entry_webpage_url = entry.get('url', entry_id)
 
-                if not entry_webpage_url:
-                    self.log.warning(
-                        f"Skipping track without URL: {entry_title}")
-                    continue
+    #             if not entry_webpage_url:
+    #                 self.log.warning(
+    #                     f"Skipping track without URL: {entry_title}")
+    #                 continue
 
-                print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
+    #             print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
 
-                # Store webpage URL and title (not stream URL!)
-                vc_queues[guild_id].append(
-                    (entry_webpage_url, entry_title, 'playlist'))
-                added_count += 1
+    #             # Store webpage URL, title and known duration from playlist metadata.
+    #             vc_queues[guild_id].append(
+    #                 (entry_webpage_url, entry_title, 'playlist', entry.get('duration')))
+    #             added_count += 1
 
-            except Exception as e:
-                # print(f"Error adding track: {e}")
-                self.main_logger.log_exception_short(e, level="error", limit=1)
-                continue
+    #         except Exception as e:
+    #             # print(f"Error adding track: {e}")
+    #             self.main_logger.log_exception_short(e, level="error", limit=1)
+    #             continue
 
-        # Send appropriate message
-        if added_count > 0:
-            if total_tracks > tracks_to_add:
-                await ctx.send(f"✅ Added {added_count} tracks from playlist "
-                               f"(limited to {MAX_QUEUE} max). {total_tracks - added_count} tracks were skipped.")
-            else:
-                await ctx.send(f"✅ Added {added_count} tracks from playlist to queue.")
+    #     # Send appropriate message
+    #     if added_count > 0:
+    #         if total_tracks > tracks_to_add:
+    #             await ctx.send(f"✅ Added {added_count} tracks from playlist "
+    #                            f"(limited to {MAX_QUEUE} max). {total_tracks - added_count} tracks were skipped.")
+    #         else:
+    #             await ctx.send(f"✅ Added {added_count} tracks from playlist to queue.")
 
-            # Start playing if not already playing
-            if not vc.is_playing():
-                await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
-        else:
-            await ctx.send("⛔ Failed to add tracks from playlist.")
+    #         # Start playing if not already playing
+    #         if not vc.is_playing():
+    #             await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
+    #     else:
+    #         await ctx.send("⛔ Failed to add tracks from playlist.")
 
     async def if_playlist_slash(self, interaction: discord.Interaction,
                                 vc: Union[VoiceChannel, VoiceClient], bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], guild_id: int, url: str) -> None:
@@ -578,9 +578,9 @@ class Helpers:
 
                 print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
 
-                # Store webpage URL and title (not stream URL!)
+                # Store webpage URL, title and known duration from playlist metadata.
                 vc_queues[guild_id].append(
-                    (entry_webpage_url, entry_title, 'playlist'))
+                    (entry_webpage_url, entry_title, 'playlist', entry.get('duration')))
                 added_count += 1
 
             except Exception as e:
@@ -750,34 +750,36 @@ class Helpers:
         await interaction.followup.send("⛔ Voice connection failed after multiple attempts. Try again later.")
         return None
 
-    async def if_single_track(self, ctx: commands.Context, guild_id: int,
-                              bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
-        # It's a single track
-        info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
-        title = info.get('title', 'Unknown')
-        webpage_url = info.get('webpage_url', url)
+    # async def if_single_track(self, ctx: commands.Context, guild_id: int,
+    #                           bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
+    #     # It's a single track
+    #     info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
+    #     title = info.get('title', 'Unknown')
+    #     webpage_url = info.get('webpage_url', url)
 
-        # Check queue limit
-        if len(vc_queues[guild_id]) >= MAX_QUEUE:
-            await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-            return
+    #     # Check queue limit
+    #     if len(vc_queues[guild_id]) >= MAX_QUEUE:
+    #         await ctx.send("⚠️ Queue is full! Max 10 tracks.")
+    #         return
 
-        # Store webpage URL and title
-        vc_queues[guild_id].append((webpage_url, title, 'single'))
+    #     # Store webpage URL, title and duration for queue stats.
+    #     vc_queues[guild_id].append(
+    #         (webpage_url, title, 'single', info.get('duration')))
 
-        current_track[guild_id] = {}
-        try:
-            if not vc.is_playing():
-                await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
-            else:
-                await ctx.send(f"✅ Added to queue: {title}")
-        except discord.errors.ClientException:
-            await ctx.send("⚠️ Already playing audio.")
-            return
+    #     current_track[guild_id] = {}
+    #     try:
+    #         if not vc.is_playing():
+    #             await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
+    #         else:
+    #             await ctx.send(f"✅ Added to queue: {title}")
+    #     except discord.errors.ClientException:
+    #         await ctx.send("⚠️ Already playing audio.")
+    #         return
 
     async def if_single_track_slash(self, interaction: discord.Interaction, guild_id: int,
                                     bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
         # It's a single track
+        await interaction.followup.send("🔄 Loading track...")
         info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
         title = info.get('title', 'Unknown')
         webpage_url = info.get('webpage_url', url)
@@ -787,8 +789,9 @@ class Helpers:
             await interaction.followup.send("⚠️ Queue is full! Max 10 tracks.")
             return
 
-        # Store webpage URL and title
-        vc_queues[guild_id].append((webpage_url, title, 'single'))
+        # Store webpage URL, title and duration for queue stats.
+        vc_queues[guild_id].append(
+            (webpage_url, title, 'single', info.get('duration')))
 
         current_track[guild_id] = {}
         try:

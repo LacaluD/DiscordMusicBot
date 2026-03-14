@@ -1,6 +1,7 @@
 """Main bot module"""
 
 import asyncio
+import random
 import time
 from collections import deque
 from typing import Deque, Dict, Set, Optional, Any, List
@@ -149,26 +150,46 @@ class DiscordBot:
     @app_commands.check(slash_check_user_same_channel_as_bot)
     async def random_member_in_voice(self, interaction: discord.Interaction) -> None:
         """Joke method to choose one voice chat memeber out of all members in voice chat"""
-        import random
         voice_channel = interaction.user.voice.channel
 
-        member_names = [
-            member.display_name for member in voice_channel.members]
+        # Exclude command caller; prefer non-bots.
+        candidates = [
+            member for member in voice_channel.members
+            if member.id != interaction.user.id and not member.bot
+        ]
 
-        member_id = [member.id for member in voice_channel.members]
+        if not candidates:
+            await interaction.response.send_message(
+                "⚠️ No non-bot members in voice except caller.",
+                ephemeral=True,
+            )
+            return
 
+        member_names = [member.display_name for member in candidates]
 
-        # member_info = [
-        #     f"{member.display_name} (`{member.id}`)" for member in voice_channel.members]
+        # Roulette animation with easing: updates slow down toward the end.
+        frame_count = 12
+        start_delay = 0.08
+        end_delay = 0.32
 
-        # await interaction.response.send_message(
-        #     "🎯 Participants in voice chat: " + ", ".join(member_info)
-        # )
+        await interaction.response.send_message("🎡 Spinning the wheel...")
+        response_message = await interaction.original_response()
 
-        await interaction.response.send_message(
-            f"Randomly choosen member: {random.choice(member_names)}"
+        last_candidate = member_names[0]
+        for i in range(frame_count):
+            candidate = random.choice(member_names)
+            last_candidate = candidate
+            dots = "." * ((i % 3) + 1)
+            await response_message.edit(
+                content=f"🎡 Spinning{dots} **{candidate}**"
+            )
+            progress = i / (frame_count - 1)
+            delay = start_delay + (end_delay - start_delay) * progress
+            await asyncio.sleep(delay)
+
+        await response_message.edit(
+            content=f"🏆 Randomly chosen member: **{last_candidate}**"
         )
-
 
     @app_commands.command(name="leave", description="Bot leaves the channel")
     @app_commands.check(slash_check_guild_only)
@@ -300,7 +321,9 @@ class DiscordBot:
             queue_list = itertools.islice(queue, 10)
 
             queue_text = "\n".join(
-                f"`{i+1}.` {track[1]}"
+                f"`{i+1}.` {track[1]} ({self.format_time(float(track[3]))})"
+                if len(track) >= 4 and isinstance(track[3], (int, float))
+                else f"`{i+1}.` {track[1]}"
                 for i, track in enumerate(queue_list)
             )
             embed.add_field(
@@ -308,7 +331,17 @@ class DiscordBot:
                 value=queue_text,
                 inline=False
             )
-            embed.set_footer(text=f"Total: {len(queue)} track(s)")
+
+            footer_text = f"Total: {len(queue)} track(s)\n"
+            if len(queue) > 1:
+                queue_duration = sum(
+                    float(track[3])
+                    for track in queue
+                    if len(track) >= 4 and isinstance(track[3], (int, float))
+                )
+                footer_text += f"Queue time: {self.format_time(queue_duration)}"
+
+            embed.set_footer(text=footer_text)
 
         await interaction.response.send_message(embed=embed)
 
