@@ -1,4 +1,5 @@
 import sys
+from typing import NoReturn
 
 import requests
 
@@ -27,7 +28,7 @@ import requests
 #     print("Bot is active")
 #     sys.exit(0)
 
-def health_check_via_request():
+def health_check_via_request() -> NoReturn:
     """Health check of container with regular request
     to google.com to check if internet connection is still on"""
     url = 'https://clients3.google.com/generate_204'

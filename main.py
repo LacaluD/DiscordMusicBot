@@ -5,55 +5,118 @@ import logging
 import sys
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from src.bot.bot_main import DiscordBot
 from src.utils.constants import BOT_TOKEN, PYTHON_VERSION, OS_VERSION
 from src.utils.logger import MainLogger
-from src.utils.utils import Helpers
+from src.utils.utils import Helpers, create_loop_exception_handler, handle_restart_exception
 
 from version import __version__, __commit__, __build__
 
 
-async def main():
+async def main() -> None:
     """Init point for Bot"""
     intents = discord.Intents.default()
     intents.message_content = True
     intents.voice_states = True
-    bot = commands.Bot(command_prefix="!", intents=intents)
+    bot = commands.Bot(command_prefix=commands.when_mentioned, intents=intents)
+    discord_bot = DiscordBot(bot, helpers, main_logger)
 
     logging.basicConfig(level=logging.INFO)
     # voice_state can spam 4017 connection logs; only show warnings+ to keep console readable
     logging.getLogger('discord.voice_state').setLevel(logging.WARNING)
 
     # gracefully handle unexpected exceptions on the loop (voice errors in particular)
-    def _handle_loop_exc(loop, context):
-        # context may contain 'exception' or 'message'
-        exc = context.get('exception')
-        if isinstance(exc, discord.errors.ConnectionClosed) and getattr(exc, 'code', None) == 4017:
-            # schedule a reconnect attempt for each voice client
-            async def _reconnect_all():
-                main_logger.logger.warning("Detected voice websocket 4017; reconnecting voice clients")
-                for vc in list(bot.voice_clients):
-                    try:
-                        await vc.disconnect(force=True)
-                        # reconnect only if the user is still in the channel
-                        if vc.channel and vc.channel.guild:
-                            await vc.channel.connect()
-                    except Exception as e:  # noqa: F841
-                        main_logger.logger.debug(f"reconnect attempt failed: {e}")
-            asyncio.create_task(_reconnect_all())
-        else:
-            # fallback to default handler so other errors are reported normally
-            loop.default_exception_handler(context)
+    _handle_loop_exc = create_loop_exception_handler(bot, main_logger)
 
     # set exception handler on the currently running loop instead of accessing bot.loop,
     # newer discord.py versions prohibit bot.loop property usage
     loop = asyncio.get_running_loop()
     loop.set_exception_handler(_handle_loop_exc)
 
-    # Registering Cog
-    await bot.add_cog(DiscordBot(bot, helpers, main_logger))
+    # Register app commands once; they are re-synced in on_ready.
+    app_command_handlers = [
+        discord_bot.leave, discord_bot.play, discord_bot.skip,
+        discord_bot.queue, discord_bot.pause, discord_bot.resume,
+        discord_bot.clearq, discord_bot.now, discord_bot.random_member_in_voice
+    ]
+    for cmd in app_command_handlers:
+        cmd.binding = discord_bot
+        bot.tree.add_command(cmd, override=True)
+
+    @bot.event
+    async def on_ready() -> None:
+        synced = await bot.tree.sync()
+        main_logger.logger.info(f"Synced {len(synced)} global commands")
+
+        # Remove guild-scoped overrides so command list doesn't duplicate globals.
+        for guild in bot.guilds:
+            bot.tree.clear_commands(guild=guild)
+            guild_synced = await bot.tree.sync(guild=guild)
+            main_logger.logger.info(
+                f"Cleared guild-scoped commands for {guild.id} ({len(guild_synced)} remaining)")
+
+        # Logging sucessfull logging in
+        main_logger.logger.success(
+            f"Successfully Logged in as {bot.user}")
+
+    @bot.event
+    async def on_voice_state_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState) -> None:
+        if member == bot.user and before.channel and not after.channel:
+            guild_id = before.channel.guild.id
+            if guild_id in discord_bot.vc_queues:
+                del discord_bot.vc_queues[guild_id]
+
+    @bot.tree.error
+    async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
+        if isinstance(error, app_commands.CheckFailure):
+            message = str(error) or "⚠️ You cannot use this command right now."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+            return
+
+        if isinstance(error, app_commands.CommandSignatureMismatch):
+            main_logger.log_exception_short(
+                error,
+                prefix="Command signature mismatch detected; re-syncing command tree",
+                level="warning",
+                limit=2,
+            )
+            if interaction.guild is not None:
+                bot.tree.clear_commands(guild=interaction.guild)
+                guild_synced = await bot.tree.sync(guild=interaction.guild)
+                main_logger.logger.info(
+                    f"Cleared guild-scoped commands for {interaction.guild.id} after signature mismatch ({len(guild_synced)} remaining)")
+
+            synced = await bot.tree.sync()
+            main_logger.logger.info(
+                f"Re-synced {len(synced)} global commands after signature mismatch")
+
+            retry_message = "⚠️ Commands were out of sync and have been refreshed. Please retry this command in a few seconds."
+            if interaction.response.is_done():
+                await interaction.followup.send(retry_message, ephemeral=True)
+            else:
+                await interaction.response.send_message(retry_message, ephemeral=True)
+            return
+
+        main_logger.log_exception_short(
+            error,
+            prefix="Unhandled app command error",
+            level="error",
+            limit=2,
+        )
+        fallback_message = "⛔ Unexpected command error. Please try again."
+        if interaction.response.is_done():
+            await interaction.followup.send(fallback_message, ephemeral=True)
+        else:
+            await interaction.response.send_message(fallback_message, ephemeral=True)
+
+    # Registering Bot instance
+    # discord_bot = DiscordBot(bot, helpers, main_logger)
 
     try:
         # Starting Bot
@@ -95,29 +158,11 @@ if __name__ == "__main__":
             break  # normal exit
 
         except KeyboardInterrupt:
+            log.info("Shutting Down! Recieved Ctrl+C!")
             break
 
         except BaseException as e:
-            # Check if this is a 4017 voice error in any form
-            is_voice_4017 = False
-            error_msg = str(e)
-            error_type = type(e).__name__
-            
-            # Direct check for ConnectionClosed with code 4017
-            if error_type == 'ConnectionClosed' and hasattr(e, 'code'):
-                if e.code == 4017:
-                    is_voice_4017 = True
-            
-            # Check error message for 4017
-            if '4017' in error_msg:
-                is_voice_4017 = True
-            
-            if is_voice_4017:
-                log.warning(f"Voice websocket 4017 detected (attempt {restart_count}); restarting in 2s…")
-                import time
-                time.sleep(2)
+            if handle_restart_exception(e, log, restart_count):
                 continue
             else:
-                # Not a 4017, print full error and exit
-                log.error(f"Fatal error: {error_type}: {error_msg}", exc_info=True)
                 sys.exit(1)

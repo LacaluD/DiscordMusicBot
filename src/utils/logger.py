@@ -13,27 +13,31 @@ from src.utils.constants import LOG_DIR_PATH, LOG_FILE_PATH
 
 class InterceptHandler(logging.Handler):
     """Перехватывает логи стандартного logging и отправляет их в loguru"""
-    def emit(self, record):
+
+    def emit(self, record: logging.LogRecord) -> None:
         # Setting log level of loguru
         try:
             level = logger.level(record.levelname).name
         except ValueError:
             level = record.levelno
         # Using opt(depth) to save right name of the function
-        logger.opt(depth=6, exception=record.exc_info).log(level, record.getMessage())
+        logger.opt(depth=6, exception=record.exc_info).log(
+            level, record.getMessage())
+
 
 class MainLogger():
     """Main project logger"""
-    def __init__(self):
+
+    def __init__(self) -> None:
         self.logger = logger
         # self.log = log
 
-    def ensure_log_path_exists(self):
+    def ensure_log_path_exists(self) -> None:
         """Get root path for logs dir and check if they are exists"""
         LOG_DIR_PATH.mkdir(parents=True, exist_ok=True)
         LOG_FILE_PATH.touch(exist_ok=True)
 
-    def get_format(self, colorize: bool):
+    def get_format(self, colorize: bool) -> str:
         """Format logs"""
         if colorize:
             return (
@@ -80,11 +84,11 @@ class MainLogger():
             logging.getLogger(name).handlers = []
             logging.getLogger(name).propagate = True  # Sending to root
 
-        self.logger.info("Logger was initialized successfully")
+        self.logger.success("Logger was initialized successfully")
         return self.logger
 
-
     # Function to format exception in short form
+
     def format_exception_short(self, exc: Exception, limit: int = 1) -> str:
         """Return a short exception info showing last `limit` frames.
 
@@ -118,10 +122,10 @@ class MainLogger():
             lineno = fr.lineno
             func = fr.name
             line = fr.line.strip() if fr.line else ""
-            frame_texts.append(f'"{filename_display}", line {lineno}, in {func}\n    {line}')
+            frame_texts.append(
+                f'"{filename_display}", line {lineno}, in {func}\n    {line}')
 
         return "\n".join(frame_texts) + f"\n{type(exc).__name__}: {exc}"
-
 
     def log_exception_short(self, exc: Exception, prefix: str = "", level: str = "error", limit: int = 1) -> None:
         """Log a short one-line/multi-line representation of an exception.

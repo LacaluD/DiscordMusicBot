@@ -1,7 +1,7 @@
 # DsMusicBot
 
-### A simple Discord bot to play music from platforms in voice channels.
-### Bot is supporting [all this platfroms](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
+### A simple Discord bot to play music from platforms in voice channels using slash commands.
+### The bot currently supports [the following platforms](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
 
 ## Project Structure
 ```
@@ -60,7 +60,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Make sure FFmpeg and NodeJs are installed and added to your PATH.
+4. Make sure required libs are installed and added to your PATH.
 - FFmpeg - to play audio-stream
 - Opus - special codec for Discord
 - NodeJs - to make sure that all needed vals and parameter will be found
@@ -81,18 +81,19 @@ python main.py
 ```
 | Command                | Description                               |
 | ---------------------- | ----------------------------------------- |
-| `!leave`               | Bot leaves the voice channel              |
-| `!play <platform URL>` | Plays music from YouTube                  |
-| `!skip`                | Stoping current track and starting next   |
-| `!queue`               | Shows current queue                       |
-| `!pause`               | Pause currnt playing track                |
-| `!resume`              | Resume playing previously stopped track   |
-| `!clearq`              | Clearing existing queue                   |
-| `!now`                 | Shows the current plating track           |
+| `/leave`               | Bot leaves the voice channel              |
+| `/play <platform URL>` | Plays music from YouTube                  |
+| `/skip`                | Stoping current track and starting next   |
+| `/queue`               | Shows current queue                       |
+| `/pause`               | Pause currnt playing track                |
+| `/resume`              | Resume playing previously stopped track   |
+| `/clearqueue`          | Clearing existing queue                   |
+| `/nowplaying`          | Shows the current plating track           |
+| `/random`              | Choses random member in voice chat        |
 ```
 
 ## How it works (under the hood)
-This section is optional, but can be helpful for contributors or people who want to modify bot behavior.
+This section can be helpful for contributors or people who want to modify bot behavior.
 
 - Bot connects to Discord voice channels using discord.py library.
 - Audio streams are extracted from supported platforms via yt‑dlp.
@@ -102,7 +103,7 @@ This section is optional, but can be helpful for contributors or people who want
 
 ## Future Improvements
 
-1) Add slash commands for better UX
+1) Optimization and Refactoring
 
 
 See the [LICENSE](LICENSE) file for full details.
