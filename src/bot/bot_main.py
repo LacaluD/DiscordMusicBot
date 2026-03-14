@@ -9,7 +9,7 @@ from typing import Deque, Dict, Set, Optional, Any, List
 import itertools
 import discord
 from discord import app_commands
-from discord.ext import tasks, commands
+from discord.ext import commands
 from discord.voice_client import VoiceClient
 from discord import Embed
 
@@ -20,7 +20,26 @@ from src.utils.utils import (
     slash_check_user_same_channel_as_bot,
 )
 from src.utils.logger import MainLogger
-from src.utils.constants import YDL_SOLO, CENTR_MESSAGES
+from src.utils.constants import (
+    YDL_SOLO,
+    CENTR_MESSAGES,
+    EXTRACT_INFO_MAX_ATTEMPTS,
+    EXTRACT_INFO_RETRY_DELAY_MIN,
+    EXTRACT_INFO_RETRY_DELAY_MAX,
+)
+
+
+class TeamRerollView(discord.ui.View):
+    """View with a reroll button for team generation messages"""
+
+    def __init__(self, discord_bot: "DiscordBot", guild_id: int, timeout: float = 900.0):
+        super().__init__(timeout=timeout)
+        self.discord_bot = discord_bot
+        self.guild_id = guild_id
+
+    @discord.ui.button(label="Reroll", style=discord.ButtonStyle.primary, emoji="🔁")
+    async def reroll_button(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+        await self.discord_bot.handle_reroll_button(interaction, expected_guild_id=self.guild_id)
 
 
 class DiscordBot:
@@ -34,8 +53,10 @@ class DiscordBot:
         self.now_playing_messages: Dict[int, List[discord.Message]] = {}
         self.MAX_EMBEDS_PER_GUILD: int = 3  # Max Embeds qty per server
         self.deleted_messages: Set[int] = set()
-        self.now_playing_tasks: Dict[int, tasks.Loop] = {}  # {guild_id: task}
+        # {guild_id: task}
+        self.now_playing_tasks: Dict[int, asyncio.Task[None]] = {}
         self.pause_counts: Dict[int, int] = {}  # {guild_id: int}
+        self.team_session: Dict[int, Dict[str, Any]] = {}
 
         self.bot: commands.Bot = bot
         self.helpers: Helpers = helpers
@@ -50,99 +71,106 @@ class DiscordBot:
         # Commands will be added in on_ready
         self.main_logger.logger.info("Commands setup complete")
 
-    @tasks.loop(seconds=5.0)
     async def _update_now_playing(self, guild_id: int, message: discord.Message, initial_title: str, start_update_count: int) -> None:
         """Background task to update now playing embed"""
         update_count = start_update_count
         max_updates = 30
 
-        while update_count < max_updates:
-            update_count += 1
+        try:
+            while update_count < max_updates:
+                update_count += 1
 
-            # Check if message was deleted
-            if message.id in self.deleted_messages:
-                break
+                # Check if message was deleted
+                if message.id in self.deleted_messages:
+                    break
 
-            vc: Optional[VoiceClient] = discord.utils.get(
-                self.bot.voice_clients, guild__id=guild_id)
+                vc: Optional[VoiceClient] = discord.utils.get(
+                    self.bot.voice_clients, guild__id=guild_id)
 
-            # Check connection
-            if not vc or not vc.is_connected():
-                try:
-                    await message.delete()
-                except:
-                    pass
-                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
-                    self.now_playing_messages[guild_id].remove(message)
-                break
-
-            # Check if track changed
-            if guild_id not in self.current_track:
-                try:
-                    await message.delete()
-                except:
-                    pass
-                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
-                    self.now_playing_messages[guild_id].remove(message)
-                break
-
-            current_title = self.current_track[guild_id].get('title')
-            if current_title != initial_title:
-                try:
-                    await message.delete()
-                except:
-                    pass
-                if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
-                    self.now_playing_messages[guild_id].remove(message)
-                break
-
-            # Check if track ended
-            progress = self.get_playback_progress(guild_id)
-            if progress:
-                if not (vc and vc.is_paused()):
-                    if progress['percentage'] >= 99 or progress['elapsed'] >= progress['duration']:
-                        try:
-                            await message.delete()
-                        except:
-                            pass
-                        if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
-                            self.now_playing_messages[guild_id].remove(message)
-                        break
-
-            # Handle pause
-            if vc and vc.is_paused():
-                self.pause_counts[guild_id] = self.pause_counts.get(
-                    guild_id, 0) + 1
-                if self.pause_counts[guild_id] > 3:
+                # Check connection
+                if not vc or not vc.is_connected():
                     try:
-                        embed = await self._create_now_playing_embed(guild_id)
-                        footer = embed.footer.text if embed.footer else ""
-                        embed.set_footer(
-                            text=f"{footer} • Updates stopped (paused)")
-                        await message.edit(embed=embed)
+                        await message.delete()
                     except:
                         pass
+                    if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                        self.now_playing_messages[guild_id].remove(message)
                     break
-            else:
-                if guild_id in self.pause_counts:
-                    del self.pause_counts[guild_id]
 
-            # Update embed
-            try:
-                embed = await self._create_now_playing_embed(guild_id)
-                await message.edit(embed=embed)
-            except discord.NotFound:
-                break
-            except discord.Forbidden:
-                break
-            except Exception as e:
-                self.main_logger.logger.error(
-                    f"Failed to update now playing: {e}")
-                break
+                # Check if track changed
+                if guild_id not in self.current_track:
+                    try:
+                        await message.delete()
+                    except:
+                        pass
+                    if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                        self.now_playing_messages[guild_id].remove(message)
+                    break
 
-        # Cleanup
-        if guild_id in self.now_playing_tasks:
-            del self.now_playing_tasks[guild_id]
+                current_title = self.current_track[guild_id].get('title')
+                if current_title != initial_title:
+                    try:
+                        await message.delete()
+                    except:
+                        pass
+                    if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                        self.now_playing_messages[guild_id].remove(message)
+                    break
+
+                # Check if track ended
+                progress = self.get_playback_progress(guild_id)
+                if progress:
+                    if not (vc and vc.is_paused()):
+                        if progress['percentage'] >= 99 or progress['elapsed'] >= progress['duration']:
+                            try:
+                                await message.delete()
+                            except:
+                                pass
+                            if guild_id in self.now_playing_messages and message in self.now_playing_messages[guild_id]:
+                                self.now_playing_messages[guild_id].remove(
+                                    message)
+                            break
+
+                # Handle pause
+                if vc and vc.is_paused():
+                    self.pause_counts[guild_id] = self.pause_counts.get(
+                        guild_id, 0) + 1
+                    if self.pause_counts[guild_id] > 3:
+                        try:
+                            embed = await self._create_now_playing_embed(guild_id)
+                            footer = embed.footer.text if embed.footer else ""
+                            embed.set_footer(
+                                text=f"{footer} • Updates stopped (paused)")
+                            await message.edit(embed=embed)
+                        except:
+                            pass
+                        break
+                else:
+                    if guild_id in self.pause_counts:
+                        del self.pause_counts[guild_id]
+
+                # Update embed
+                try:
+                    embed = await self._create_now_playing_embed(guild_id)
+                    await message.edit(embed=embed)
+                except discord.NotFound:
+                    break
+                except discord.Forbidden:
+                    break
+                except Exception as e:
+                    self.main_logger.logger.error(
+                        f"Failed to update now playing: {e}")
+                    break
+
+                await asyncio.sleep(5.0)
+        except asyncio.CancelledError:
+            self.main_logger.logger.debug(
+                f"Now playing updater cancelled for guild {guild_id}")
+            return
+        finally:
+            current_task = self.now_playing_tasks.get(guild_id)
+            if current_task is asyncio.current_task():
+                del self.now_playing_tasks[guild_id]
 
     @app_commands.command(name="random", description="Choses random voice chat member")
     @app_commands.check(slash_check_guild_only)
@@ -165,8 +193,6 @@ class DiscordBot:
             )
             return
 
-        member_names = [member.display_name for member in candidates]
-
         # Roulette animation with easing: updates slow down toward the end.
         frame_count = 12
         start_delay = 0.08
@@ -175,21 +201,411 @@ class DiscordBot:
         await interaction.response.send_message("🎡 Spinning the wheel...")
         response_message = await interaction.original_response()
 
-        last_candidate = member_names[0]
         for i in range(frame_count):
-            candidate = random.choice(member_names)
-            last_candidate = candidate
             dots = "." * ((i % 3) + 1)
             await response_message.edit(
-                content=f"🎡 Spinning{dots} **{candidate}**"
+                content=f"🎡 Spinning the wheel{dots}"
             )
             progress = i / (frame_count - 1)
             delay = start_delay + (end_delay - start_delay) * progress
             await asyncio.sleep(delay)
 
+        selected_member = random.choice(candidates)
+
         await response_message.edit(
-            content=f"🏆 Randomly chosen member: **{last_candidate}**"
+            content=f"🏆 Randomly chosen member: **{selected_member.display_name}**"
         )
+
+    @app_commands.checks.cooldown(1, 8.0, key=lambda i: (i.guild_id, i.user.id))
+    @app_commands.command(name="create_teams", description="Create n teams with same qty of members")
+    @app_commands.describe(
+        teams_qty="Qty of teams to create",
+        mode="Team creation mode",
+        team_size="Members limit in each team (optional)",
+    )
+    @app_commands.choices(mode=[
+        app_commands.Choice(name="create", value="create"),
+        app_commands.Choice(name="draft", value="draft"),
+    ])
+    @app_commands.check(slash_check_guild_only)
+    @app_commands.check(slash_check_user_in_voice)
+    @app_commands.check(slash_check_user_same_channel_as_bot)
+    async def separate_by_teams(
+            self,
+            interaction: discord.Interaction,
+            teams_qty: app_commands.Range[int, 2, 10],
+            mode: Optional[app_commands.Choice[str]] = None,
+            team_size: Optional[app_commands.Range[int, 1, 99]] = None,
+    ) -> None:
+        """Create teams in create or draft mode with optional members limit per team"""
+        await interaction.response.defer()
+
+        selected_mode = mode.value if mode else "create"
+        max_per_team = int(team_size) if team_size is not None else None
+        voice_channel = interaction.user.voice.channel
+
+        active_members = [
+            member for member in voice_channel.members
+            if not member.bot
+        ]
+
+        if len(active_members) < 2:
+            await interaction.followup.send(
+                "⚠️ Need at least 2 non-bot members in voice channel.",
+                ephemeral=True,
+            )
+            return
+
+        if max_per_team is not None and teams_qty * max_per_team < len(active_members):
+            overflow_count = len(active_members) - (teams_qty * max_per_team)
+            await interaction.followup.send(
+                f"ℹ️ Team capacity is limited to {teams_qty * max_per_team}. "
+                f"About {overflow_count} member(s) may stay without a team.",
+                ephemeral=True,
+            )
+
+        random.shuffle(active_members)
+
+        if selected_mode == "draft":
+            await self._run_draft_teams(
+                interaction=interaction,
+                members=active_members,
+                teams_qty=teams_qty,
+                team_size=max_per_team,
+                source="create_teams",
+            )
+        else:
+            teams, leftovers = self._allocate_members_to_teams(
+                members=active_members,
+                teams_qty=teams_qty,
+                team_size=max_per_team,
+            )
+            embed = self._build_teams_embed(
+                teams=teams,
+                leftovers=leftovers,
+                mode="create",
+                teams_qty=teams_qty,
+                team_size=max_per_team,
+                is_final=True,
+                title_prefix="✅ Teams Created",
+            )
+            message = await interaction.followup.send(
+                embed=embed,
+                view=self._create_team_reroll_view(interaction.guild.id),
+            )
+            self._save_team_session(
+                guild_id=interaction.guild.id,
+                teams_qty=teams_qty,
+                mode="create",
+                team_size=max_per_team,
+                members=active_members,
+                channel_id=interaction.channel.id,
+                message_id=message.id,
+            )
+
+    def _create_team_reroll_view(self, guild_id: int) -> TeamRerollView:
+        """Create per-guild reroll button view for team embeds"""
+        return TeamRerollView(self, guild_id)
+
+    async def handle_reroll_button(self, interaction: discord.Interaction, expected_guild_id: int) -> None:
+        """Handle reroll from embed button instead of a separate slash command"""
+        if interaction.guild is None or interaction.guild.id != expected_guild_id:
+            await interaction.response.send_message(
+                "⚠️ This button can only be used in its original server.",
+                ephemeral=True,
+            )
+            return
+
+        if interaction.guild.id not in self.team_session:
+            await interaction.response.send_message(
+                "⚠️ No previous team session found. Use /create_teams first.",
+                ephemeral=True,
+            )
+            return
+
+        try:
+            await slash_check_guild_only(interaction)
+            await slash_check_user_in_voice(interaction)
+            await slash_check_user_same_channel_as_bot(interaction)
+        except app_commands.CheckFailure as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+
+        await interaction.response.defer()
+        target_message = interaction.message if isinstance(
+            interaction.message, discord.Message) else None
+        await self._reroll_teams_from_session(interaction, target_message=target_message)
+
+    async def _reroll_teams_from_session(
+            self,
+            interaction: discord.Interaction,
+            target_message: Optional[discord.Message] = None,
+    ) -> None:
+        """Reroll teams using stored guild session and optionally update existing message"""
+        guild_id = interaction.guild.id
+        session = self.team_session[guild_id]
+        teams_qty = session["teams_qty"]
+        selected_mode = session["mode"]
+        max_per_team = session.get("team_size")
+
+        voice_channel = interaction.user.voice.channel
+        active_members = [
+            member for member in voice_channel.members
+            if not member.bot
+        ]
+
+        if len(active_members) < 2:
+            await interaction.followup.send(
+                "⚠️ Need at least 2 non-bot members in voice channel.",
+                ephemeral=True,
+            )
+            return
+
+        random.shuffle(active_members)
+
+        if selected_mode == "draft":
+            await self._run_draft_teams(
+                interaction=interaction,
+                members=active_members,
+                teams_qty=teams_qty,
+                team_size=max_per_team,
+                source="reroll_button",
+                target_message=target_message,
+            )
+            return
+
+        teams, leftovers = self._allocate_members_to_teams(
+            members=active_members,
+            teams_qty=teams_qty,
+            team_size=max_per_team,
+        )
+
+        embed = self._build_teams_embed(
+            teams=teams,
+            leftovers=leftovers,
+            mode="create",
+            teams_qty=teams_qty,
+            team_size=max_per_team,
+            is_final=True,
+            title_prefix="🔁 Teams Rerolled",
+        )
+
+        view = self._create_team_reroll_view(guild_id)
+        if target_message is not None:
+            await target_message.edit(embed=embed, view=view)
+            message = target_message
+        else:
+            message = await interaction.followup.send(embed=embed, view=view)
+
+        self._save_team_session(
+            guild_id=guild_id,
+            teams_qty=teams_qty,
+            mode=selected_mode,
+            team_size=max_per_team,
+            members=active_members,
+            channel_id=interaction.channel.id,
+            message_id=message.id,
+        )
+
+    def _allocate_members_to_teams(
+            self,
+            members: List[discord.Member],
+            teams_qty: int,
+            team_size: Optional[int] = None,
+    ) -> tuple[List[List[discord.Member]], List[discord.Member]]:
+        """Allocate members across teams with optional max members per team"""
+        teams: List[List[discord.Member]] = [[] for _ in range(teams_qty)]
+        leftovers: List[discord.Member] = []
+
+        for idx, member in enumerate(members):
+            target_team_idx = idx % teams_qty
+
+            if team_size is None:
+                teams[target_team_idx].append(member)
+                continue
+
+            assigned = False
+            for offset in range(teams_qty):
+                team_index = (target_team_idx + offset) % teams_qty
+                if len(teams[team_index]) < team_size:
+                    teams[team_index].append(member)
+                    assigned = True
+                    break
+
+            if not assigned:
+                leftovers.append(member)
+
+        return teams, leftovers
+
+    async def _run_draft_teams(
+            self,
+            interaction: discord.Interaction,
+            members: List[discord.Member],
+            teams_qty: int,
+            team_size: Optional[int],
+            source: str,
+            target_message: Optional[discord.Message] = None,
+    ) -> None:
+        """Run one-by-one draft mode and update embed in real time"""
+        teams: List[List[discord.Member]] = [[] for _ in range(teams_qty)]
+        leftovers: List[discord.Member] = []
+
+        embed = self._build_teams_embed(
+            teams=teams,
+            leftovers=leftovers,
+            mode="draft",
+            teams_qty=teams_qty,
+            team_size=team_size,
+            is_final=False,
+            title_prefix="🎯 Draft Teams",
+            progress_text=f"0/{len(members)} members placed",
+        )
+        view = self._create_team_reroll_view(interaction.guild.id)
+        if target_message is not None:
+            await target_message.edit(embed=embed, view=view)
+            message = target_message
+        else:
+            message = await interaction.followup.send(embed=embed, view=view)
+
+        assigned_count = 0
+        for idx, member in enumerate(members):
+            target_team_idx = idx % teams_qty
+
+            if team_size is None:
+                teams[target_team_idx].append(member)
+                assigned_count += 1
+            else:
+                assigned = False
+                for offset in range(teams_qty):
+                    team_index = (target_team_idx + offset) % teams_qty
+                    if len(teams[team_index]) < team_size:
+                        teams[team_index].append(member)
+                        assigned = True
+                        assigned_count += 1
+                        break
+                if not assigned:
+                    leftovers.append(member)
+
+            progress = f"{assigned_count}/{len(members)} members placed"
+            update_embed = self._build_teams_embed(
+                teams=teams,
+                leftovers=leftovers,
+                mode="draft",
+                teams_qty=teams_qty,
+                team_size=team_size,
+                is_final=False,
+                title_prefix="🎯 Draft Teams",
+                progress_text=progress,
+            )
+            await message.edit(embed=update_embed)
+            await asyncio.sleep(0.8)
+
+        final_embed = self._build_teams_embed(
+            teams=teams,
+            leftovers=leftovers,
+            mode="draft",
+            teams_qty=teams_qty,
+            team_size=team_size,
+            is_final=True,
+            title_prefix="✅ Draft Complete" if source == "create_teams" else "🔁 Draft Rerolled",
+            progress_text=f"{assigned_count}/{len(members)} members placed",
+        )
+        await message.edit(embed=final_embed, view=self._create_team_reroll_view(interaction.guild.id))
+
+        self._save_team_session(
+            guild_id=interaction.guild.id,
+            teams_qty=teams_qty,
+            mode="draft",
+            team_size=team_size,
+            members=members,
+            channel_id=interaction.channel.id,
+            message_id=message.id,
+        )
+
+    def _build_teams_embed(
+            self,
+            teams: List[List[discord.Member]],
+            leftovers: List[discord.Member],
+            mode: str,
+            teams_qty: int,
+            team_size: Optional[int],
+            is_final: bool,
+            title_prefix: str,
+            progress_text: Optional[str] = None,
+    ) -> Embed:
+        """Build teams embed with optional leftovers and draft progress"""
+        embed = Embed(
+            title=title_prefix,
+            color=0x2ecc71 if is_final else 0x3498db,
+        )
+
+        def _format_member_block(members: List[discord.Member]) -> str:
+            if not members:
+                return "- *(empty)*"
+
+            # Extra spacing between rows for better readability in embeds.
+            rows = [f"`{idx}.` **{member.display_name}**"
+                    for idx, member in enumerate(members, start=1)]
+            text = "\n\n".join(rows)
+            if len(text) > 1000:
+                text = text[:997] + "..."
+            return text
+
+        mode_text = "Draft" if mode == "draft" else "Create"
+        capacity_text = str(
+            team_size) if team_size is not None else "Unlimited"
+        embed.description = (
+            f"**Mode:** {mode_text}\n"
+            f"**Teams:** {teams_qty}\n"
+            f"**Team size:** {capacity_text}"
+        )
+
+        if progress_text:
+            embed.add_field(name="Progress",
+                            value=f"`{progress_text}`", inline=False)
+
+        for idx, team in enumerate(teams, start=1):
+            names = _format_member_block(team)
+            embed.add_field(
+                name=f"Team {idx}  •  {len(team)} member(s)",
+                value=names,
+                inline=False,
+            )
+
+        if leftovers:
+            leftovers_rows = [f"`{idx}.` **{member.display_name}**"
+                              for idx, member in enumerate(leftovers, start=1)]
+            leftovers_text = "\n\n".join(leftovers_rows)
+            if len(leftovers_text) > 1000:
+                leftovers_text = leftovers_text[:997] + "..."
+            embed.add_field(
+                name=f"Left without team ({len(leftovers)})",
+                value=leftovers_text,
+                inline=False,
+            )
+
+        return embed
+
+    def _save_team_session(
+            self,
+            guild_id: int,
+            teams_qty: int,
+            mode: str,
+            team_size: Optional[int],
+            members: List[discord.Member],
+            channel_id: int,
+            message_id: int,
+    ) -> None:
+        """Save last team generation settings for reroll"""
+        self.team_session[guild_id] = {
+            "teams_qty": teams_qty,
+            "mode": mode,
+            "team_size": team_size,
+            "member_ids": [member.id for member in members],
+            "channel_id": channel_id,
+            "message_id": message_id,
+            "saved_at": time.time(),
+        }
 
     @app_commands.command(name="leave", description="Bot leaves the channel")
     @app_commands.check(slash_check_guild_only)
@@ -255,11 +671,19 @@ class DiscordBot:
 
         try:
             # Should be more optimized by calls (~30 ms per call.)
-            check_info = await asyncio.to_thread(
-                YDL_SOLO.extract_info,
+            check_info = await self.helpers.extract_info_with_retry(
+                YDL_SOLO,
                 url,
-                download=False
+                max_attempts=EXTRACT_INFO_MAX_ATTEMPTS,
+                min_delay=EXTRACT_INFO_RETRY_DELAY_MIN,
+                max_delay=EXTRACT_INFO_RETRY_DELAY_MAX,
             )
+
+            if not isinstance(check_info, dict):
+                await interaction.followup.send(
+                    "⚠️ Could not fetch track metadata right now. The source may be temporarily unavailable. Please retry in a moment."
+                )
+                return
 
             is_playlist = 'entries' in check_info and check_info['entries']
 
@@ -404,6 +828,7 @@ class DiscordBot:
         else:
             await interaction.response.send_message(CENTR_MESSAGES['empty_queue'])
 
+    @app_commands.checks.cooldown(1, 5.0, key=lambda i: (i.guild_id, i.user.id))
     @app_commands.command(name="nowplaying", description="Shows currently playing track with live progress updates")
     @app_commands.check(slash_check_guild_only)
     async def now(self, interaction: discord.Interaction) -> None:
@@ -452,8 +877,13 @@ class DiscordBot:
         self.main_logger.logger.debug(f"Tracking track: {initial_track}")
 
         # Start background update task
-        task = self._update_now_playing.start(
-            guild_id, message, initial_track, 0)
+        existing_task = self.now_playing_tasks.get(guild_id)
+        if existing_task and not existing_task.done():
+            existing_task.cancel()
+
+        task = asyncio.create_task(
+            self._update_now_playing(guild_id, message, initial_track, 0)
+        )
         self.now_playing_tasks[guild_id] = task
 
     async def _create_now_playing_embed(self, guild_id: int) -> Embed:

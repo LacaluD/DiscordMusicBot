@@ -3,6 +3,7 @@
 import logging
 import time
 import asyncio
+import random
 import ctypes.util
 import os
 from pathlib import Path
@@ -14,7 +15,17 @@ from discord.ext import commands
 from discord import VoiceChannel, VoiceClient
 
 from src.utils.logger import MainLogger
-from src.utils.constants import CACHE_DIR, PLATFORM, YDL_SOLO, YDL_PLAYLISTS, MAX_QUEUE, CENTR_MESSAGES
+from src.utils.constants import (
+    CACHE_DIR,
+    PLATFORM,
+    YDL_SOLO,
+    YDL_PLAYLISTS,
+    MAX_QUEUE,
+    CENTR_MESSAGES,
+    EXTRACT_INFO_MAX_ATTEMPTS,
+    EXTRACT_INFO_RETRY_DELAY_MIN,
+    EXTRACT_INFO_RETRY_DELAY_MAX,
+)
 
 
 async def slash_check_guild_only(interaction: discord.Interaction) -> bool:
@@ -115,6 +126,37 @@ class Helpers:
         self.log = log
         self.main_logger = m_logger
 
+    async def extract_info_with_retry(
+            self,
+            ydl_client: Any,
+            url: str,
+            max_attempts: int = EXTRACT_INFO_MAX_ATTEMPTS,
+            min_delay: float = EXTRACT_INFO_RETRY_DELAY_MIN,
+            max_delay: float = EXTRACT_INFO_RETRY_DELAY_MAX,
+    ) -> Optional[Dict[str, Any]]:
+        """Extract media metadata with retries for transient network/platform failures"""
+        for attempt in range(1, max_attempts + 1):
+            try:
+                info = await asyncio.to_thread(
+                    ydl_client.extract_info,
+                    url,
+                    download=False,
+                )
+                if isinstance(info, dict):
+                    return info
+                self.log.warning(
+                    f"extract_info returned invalid payload type on attempt {attempt}/{max_attempts}: {type(info).__name__}"
+                )
+            except Exception as e:
+                self.log.warning(
+                    f"extract_info failed on attempt {attempt}/{max_attempts} for {url}: {e}"
+                )
+
+            if attempt < max_attempts:
+                await asyncio.sleep(random.uniform(min_delay, max_delay))
+
+        return None
+
     async def play_next(self, ctx: commands.Context, vc_queues: Dict[int, Any], bot: commands.Bot, curr_track: Dict[int, Dict[str, Any]]) -> None:
         guild_id = ctx.guild.id
         vc: Optional[VoiceClient] = ctx.voice_client
@@ -143,14 +185,20 @@ class Helpers:
                 print(f"URL: {webpage_url}")
                 print(f"{'='*60}\n")
 
-                max_retries = 2
+                max_retries = EXTRACT_INFO_MAX_ATTEMPTS
                 for attempt in range(max_retries):
                     try:
                         self.log.info(
                             f"Extraction attempt {attempt + 1}/{max_retries}")
 
                         # Extract FRESH stream URL right before playing
-                        info = await asyncio.to_thread(YDL_SOLO.extract_info, webpage_url, download=False)
+                        info = await self.extract_info_with_retry(
+                            YDL_SOLO,
+                            webpage_url,
+                        )
+                        if not isinstance(info, dict):
+                            raise Exception(
+                                "Failed to extract stream metadata after retries")
                         stream_url = info.get('url')
                         duration = info.get('duration')
 
@@ -186,7 +234,7 @@ class Helpers:
                             return
                         else:
                             # Wait a bit before retry
-                            await asyncio.sleep(1)
+                            await asyncio.sleep(random.uniform(EXTRACT_INFO_RETRY_DELAY_MIN, EXTRACT_INFO_RETRY_DELAY_MAX))
             else:
                 # Old format (already created source)
                 source, title = item
@@ -304,14 +352,20 @@ class Helpers:
                 print(f"URL: {webpage_url}")
                 print(f"{'='*60}\n")
 
-                max_retries = 2
+                max_retries = EXTRACT_INFO_MAX_ATTEMPTS
                 for attempt in range(max_retries):
                     try:
                         self.log.info(
                             f"Extraction attempt {attempt + 1}/{max_retries}")
 
                         # Extract FRESH stream URL right before playing
-                        info = await asyncio.to_thread(YDL_SOLO.extract_info, webpage_url, download=False)
+                        info = await self.extract_info_with_retry(
+                            YDL_SOLO,
+                            webpage_url,
+                        )
+                        if not isinstance(info, dict):
+                            raise Exception(
+                                "Failed to extract stream metadata after retries")
                         stream_url = info.get('url')
                         duration = info.get('duration')
 
@@ -345,7 +399,7 @@ class Helpers:
                             return
                         else:
                             # Wait a bit before retry
-                            await asyncio.sleep(1)
+                            await asyncio.sleep(random.uniform(EXTRACT_INFO_RETRY_DELAY_MIN, EXTRACT_INFO_RETRY_DELAY_MAX))
             else:
                 # Old format (already created source)
                 source, title = item
@@ -470,77 +524,20 @@ class Helpers:
             self.log.warning(f"Cannot write to cache directory: {e}")
             return False
 
-    # async def if_playlist(self, ctx: commands.Context,
-    #                       vc: Union[VoiceChannel, VoiceClient], bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], guild_id: int, url: str) -> None:
-    #     # It's a playlist - get full info with YDL_PLAYLISTS
-    #     await ctx.send("🔄 Loading playlist...")
-    #     info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
-    #     entries = [e for e in info.get('entries', []) if e]
-    #     total_tracks = len(entries)
-
-    #     # Calculate how many tracks we can add
-    #     current_queue_size = len(vc_queues[guild_id])
-    #     available_slots = MAX_QUEUE - current_queue_size
-
-    #     if available_slots <= 0:
-    #         await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-    #         return
-
-    #     # Limit to available slots
-    #     tracks_to_add = min(len(entries), available_slots)
-    #     added_count = 0
-
-    #     for entry in entries[:tracks_to_add]:
-    #         try:
-    #             entry_title = entry.get('title', 'Unknown')
-    #             # Get webpage_url for later extraction
-    #             entry_webpage_url = entry.get(
-    #                 'webpage_url') or entry.get('url')
-    #             entry_id = entry.get('id')
-
-    #             # Construct proper URL if needed
-    #             if not entry_webpage_url and entry_id:
-    #                 if 'youtube' in url:
-    #                     entry_webpage_url = f"https://www.youtube.com/watch?v={entry_id}"
-    #                 elif 'soundcloud' in url:
-    #                     entry_webpage_url = entry.get('url', entry_id)
-
-    #             if not entry_webpage_url:
-    #                 self.log.warning(
-    #                     f"Skipping track without URL: {entry_title}")
-    #                 continue
-
-    #             print(f"Adding to queue: {entry_title} - {entry_webpage_url}")
-
-    #             # Store webpage URL, title and known duration from playlist metadata.
-    #             vc_queues[guild_id].append(
-    #                 (entry_webpage_url, entry_title, 'playlist', entry.get('duration')))
-    #             added_count += 1
-
-    #         except Exception as e:
-    #             # print(f"Error adding track: {e}")
-    #             self.main_logger.log_exception_short(e, level="error", limit=1)
-    #             continue
-
-    #     # Send appropriate message
-    #     if added_count > 0:
-    #         if total_tracks > tracks_to_add:
-    #             await ctx.send(f"✅ Added {added_count} tracks from playlist "
-    #                            f"(limited to {MAX_QUEUE} max). {total_tracks - added_count} tracks were skipped.")
-    #         else:
-    #             await ctx.send(f"✅ Added {added_count} tracks from playlist to queue.")
-
-    #         # Start playing if not already playing
-    #         if not vc.is_playing():
-    #             await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
-    #     else:
-    #         await ctx.send("⛔ Failed to add tracks from playlist.")
-
     async def if_playlist_slash(self, interaction: discord.Interaction,
                                 vc: Union[VoiceChannel, VoiceClient], bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], guild_id: int, url: str) -> None:
         # It's a playlist - get full info with YDL_PLAYLISTS
         await interaction.followup.send("🔄 Loading playlist...")
-        info = await asyncio.to_thread(YDL_PLAYLISTS.extract_info, url, download=False)
+        info = await self.extract_info_with_retry(
+            YDL_PLAYLISTS,
+            url,
+        )
+        if not isinstance(info, dict):
+            await interaction.followup.send(
+                "⚠️ Could not load playlist metadata. Please try again shortly."
+            )
+            return
+
         entries = [e for e in info.get('entries', []) if e]
         total_tracks = len(entries)
 
@@ -750,37 +747,21 @@ class Helpers:
         await interaction.followup.send("⛔ Voice connection failed after multiple attempts. Try again later.")
         return None
 
-    # async def if_single_track(self, ctx: commands.Context, guild_id: int,
-    #                           bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
-    #     # It's a single track
-    #     info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
-    #     title = info.get('title', 'Unknown')
-    #     webpage_url = info.get('webpage_url', url)
-
-    #     # Check queue limit
-    #     if len(vc_queues[guild_id]) >= MAX_QUEUE:
-    #         await ctx.send("⚠️ Queue is full! Max 10 tracks.")
-    #         return
-
-    #     # Store webpage URL, title and duration for queue stats.
-    #     vc_queues[guild_id].append(
-    #         (webpage_url, title, 'single', info.get('duration')))
-
-    #     current_track[guild_id] = {}
-    #     try:
-    #         if not vc.is_playing():
-    #             await self.play_next(ctx, vc_queues=vc_queues, bot=bot, curr_track=current_track)
-    #         else:
-    #             await ctx.send(f"✅ Added to queue: {title}")
-    #     except discord.errors.ClientException:
-    #         await ctx.send("⚠️ Already playing audio.")
-    #         return
-
     async def if_single_track_slash(self, interaction: discord.Interaction, guild_id: int,
-                                    bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any], vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
+                                    bot: commands.Bot, current_track: Dict[int, Dict[str, Any]], vc_queues: Dict[int, Any],
+                                    vc: Union[VoiceChannel, VoiceClient], url: str) -> None:
         # It's a single track
         await interaction.followup.send("🔄 Loading track...")
-        info = await asyncio.to_thread(YDL_SOLO.extract_info, url, download=False)
+        info = await self.extract_info_with_retry(
+            YDL_SOLO,
+            url,
+        )
+        if not isinstance(info, dict):
+            await interaction.followup.send(
+                "⚠️ Could not load track metadata. The source may be temporarily unavailable."
+            )
+            return
+
         title = info.get('title', 'Unknown')
         webpage_url = info.get('webpage_url', url)
 

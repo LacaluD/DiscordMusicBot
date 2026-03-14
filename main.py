@@ -40,7 +40,8 @@ async def main() -> None:
     app_command_handlers = [
         discord_bot.leave, discord_bot.play, discord_bot.skip,
         discord_bot.queue, discord_bot.pause, discord_bot.resume,
-        discord_bot.clearq, discord_bot.now, discord_bot.random_member_in_voice
+        discord_bot.clearq, discord_bot.now, discord_bot.random_member_in_voice,
+        discord_bot.separate_by_teams
     ]
     for cmd in app_command_handlers:
         cmd.binding = discord_bot

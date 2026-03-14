@@ -79,17 +79,18 @@ python main.py
 
 ## Usage
 ```
-| Command                | Description                               |
-| ---------------------- | ----------------------------------------- |
-| `/leave`               | Bot leaves the voice channel              |
-| `/play <platform URL>` | Plays music from YouTube                  |
-| `/skip`                | Stoping current track and starting next   |
-| `/queue`               | Shows current queue                       |
-| `/pause`               | Pause currnt playing track                |
-| `/resume`              | Resume playing previously stopped track   |
-| `/clearqueue`          | Clearing existing queue                   |
-| `/nowplaying`          | Shows the current plating track           |
-| `/random`              | Choses random member in voice chat        |
+| Command                       | Description                               |
+| ----------------------------- | ----------------------------------------- |
+| `/leave`                      | Bot leaves the voice channel              |
+| `/play <platform URL>`        | Plays music from YouTube                  |
+| `/skip`                       | Stoping current track and starting next   |
+| `/queue`                      | Shows current queue                       |
+| `/pause`                      | Pause currnt playing track                |
+| `/resume`                     | Resume playing previously stopped track   |
+| `/clearqueue`                 | Clearing existing queue                   |
+| `/nowplaying`                 | Shows the current plating track           |
+| `/random`                     | Choses random member in voice chat        |
+| `/create_teams <teams_qty>`   | Creates n teams with random members qty   |
 ```
 
 ## How it works (under the hood)

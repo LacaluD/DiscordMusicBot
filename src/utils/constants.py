@@ -65,6 +65,10 @@ FFMPEG_OPTIONS: Dict[str, str] = {
 
 MAX_QUEUE: int = 10
 
+EXTRACT_INFO_MAX_ATTEMPTS: int = 3
+EXTRACT_INFO_RETRY_DELAY_MIN: float = 1.0
+EXTRACT_INFO_RETRY_DELAY_MAX: float = 2.0
+
 # Setting up regular filepathes
 # Default path to the project base dir
 BASE_DIR = Path(os.getcwd())
