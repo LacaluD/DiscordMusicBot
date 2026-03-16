@@ -515,6 +515,14 @@ class Helpers:
                 "/usr/local/lib/libopus.so"
             ]
 
+        elif PLATFORM == "Windows":
+            search_paths = [
+                "C:\\msys64\\mingw64\\bin\\libopus-0.dll",
+                "C:\\msys64\\usr\\bin\\libopus-0.dll",
+                "C:\\msys2\\mingw64\\bin\\libopus-0.dll",
+                "C:\\Progs\\msys2\\home\\User\\opus\\.libs\\libopus-0.dll",
+            ]
+
         # Trying autodetect via ctypes
         found_by_ctypes = ctypes.util.find_library("opus")
         if found_by_ctypes:
@@ -529,11 +537,7 @@ class Helpers:
         # trying to load
         for path in search_paths:
             try:
-                if PLATFORM == "Windows":
-                    discord.opus.load_opus(
-                        "C:\\Progs\\msys2\\home\\User\\opus\\.libs\\libopus-0.dll")
-                else:
-                    discord.opus.load_opus(path)
+                discord.opus.load_opus(path)
 
                 if discord.opus.is_loaded():
                     self.log.debug(f"Opus loaded from: {path}")

@@ -106,7 +106,8 @@ _SYSTEM_DEPS: List[Dict] = [
             "Linux":   "apt-get install -y libopus0 libopus-dev",
             "Windows": "Download libopus from https://opus-codec.org/",
         },
-        # Homebrew (macOS) and common Linux paths that ctypes.util.find_library may miss
+        # Homebrew (macOS), common Linux, and MSYS2/MinGW Windows paths that
+        # ctypes.util.find_library may miss (Windows names the DLL libopus-0.dll).
         "fallback_paths": {
             "Darwin": [
                 "/opt/homebrew/opt/opus/lib/libopus.dylib",
@@ -119,6 +120,12 @@ _SYSTEM_DEPS: List[Dict] = [
                 "/usr/lib/x86_64-linux-gnu/libopus.so",
                 "/usr/local/lib/libopus.so.0",
                 "/usr/local/lib/libopus.so",
+            ],
+            "Windows": [
+                "C:\\msys64\\mingw64\\bin\\libopus-0.dll",
+                "C:\\msys64\\usr\\bin\\libopus-0.dll",
+                "C:\\msys2\\mingw64\\bin\\libopus-0.dll",
+                "C:\\Progs\\msys2\\home\\User\\opus\\.libs\\libopus-0.dll",
             ],
         },
     },
