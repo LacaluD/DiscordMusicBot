@@ -14,3 +14,18 @@ BucketType.user - на каждого пользователя отдельно
 
 BucketType.guild - на весь сервер
 BucketType.channel - на канал
+
+## System dependencies and startup check
+
+Проект использует внешний стек зависимостей для голоса/извлечения медиа:
+- FFmpeg (binary)
+- Opus / libopus (system library)
+- yt-dlp (binary)
+
+Проверка выполнена через единый реестр `_SYSTEM_DEPS` и единый метод `check_system_dependencies()` в `src/utils/utils.py`.
+
+Поведение:
+- На старте бот итерируется по всем зависимостям из `_SYSTEM_DEPS`.
+- Для каждой зависимости логируется единый статус `OK`/`NOT FOUND`.
+- При отсутствии зависимости выводится единая подсказка по установке для текущей ОС.
+- Если отсутствует хотя бы одна `critical` зависимость, запуск прерывается с `RuntimeError`.

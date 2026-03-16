@@ -4,7 +4,7 @@ import os
 import sys
 import platform
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 import yt_dlp
 from dotenv import load_dotenv
@@ -77,3 +77,60 @@ LOG_DIR_PATH = BASE_DIR / 'logs'
 LOG_FILE_PATH = LOG_DIR_PATH / 'main_log.log'
 
 CACHE_DIR = os.getenv("XDG_CACHE_HOME", os.path.expanduser("~/.cache/yt-dlp"))
+
+
+# ---------------------------------------------------------------------------
+# System dependency specifications
+# Each entry describes one required system-level dependency, how to detect it
+# and per-platform install hints shown when it is missing.
+# ---------------------------------------------------------------------------
+_SYSTEM_DEPS: List[Dict] = [
+    {
+        "name": "ffmpeg",
+        "label": "FFmpeg",
+        "type": "binary",       # detected via shutil.which
+        "critical": True,
+        "install_hints": {
+            "Darwin":  "brew install ffmpeg",
+            "Linux":   "apt-get install -y ffmpeg",
+            "Windows": "winget install ffmpeg  (or https://ffmpeg.org/download.html)",
+        },
+    },
+    {
+        "name": "opus",
+        "label": "Opus (libopus)",
+        "type": "library",      # detected via ctypes.util.find_library + fallback_paths
+        "critical": True,
+        "install_hints": {
+            "Darwin":  "brew install opus",
+            "Linux":   "apt-get install -y libopus0 libopus-dev",
+            "Windows": "Download libopus from https://opus-codec.org/",
+        },
+        # Homebrew (macOS) and common Linux paths that ctypes.util.find_library may miss
+        "fallback_paths": {
+            "Darwin": [
+                "/opt/homebrew/opt/opus/lib/libopus.dylib",
+                "/opt/homebrew/lib/libopus.dylib",
+                "/usr/local/opt/opus/lib/libopus.dylib",
+                "/usr/local/lib/libopus.dylib",
+            ],
+            "Linux": [
+                "/usr/lib/x86_64-linux-gnu/libopus.so.0",
+                "/usr/lib/x86_64-linux-gnu/libopus.so",
+                "/usr/local/lib/libopus.so.0",
+                "/usr/local/lib/libopus.so",
+            ],
+        },
+    },
+    {
+        "name": "yt-dlp",
+        "label": "yt-dlp",
+        "type": "binary",       # detected via shutil.which
+        "critical": True,
+        "install_hints": {
+            "Darwin":  "pip install yt-dlp  (or: brew install yt-dlp)",
+            "Linux":   "pip install yt-dlp",
+            "Windows": "pip install yt-dlp  (or: winget install yt-dlp)",
+        },
+    },
+]

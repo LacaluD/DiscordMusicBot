@@ -60,10 +60,12 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Make sure required libs are installed and added to your PATH.
-- FFmpeg - to play audio-stream
-- Opus - special codec for Discord
-- NodeJs - to make sure that all needed vals and parameter will be found
+4. Make sure required system dependencies are installed.
+- FFmpeg - to decode and stream audio
+- Opus (libopus) - voice codec used by Discord
+- yt-dlp binary - media extraction backend (usually installed from `requirements.txt`)
+
+At startup, the bot now performs a unified system dependency check and prints consistent install hints per OS when something is missing.
 
 5. Create a bot on [Discord Developer Portal](https://discord.com/developers/applications) and get your token.
 
@@ -82,15 +84,15 @@ python main.py
 | Command                       | Description                               |
 | ----------------------------- | ----------------------------------------- |
 | `/leave`                      | Bot leaves the voice channel              |
-| `/play <platform URL>`        | Plays music from YouTube                  |
-| `/skip`                       | Stoping current track and starting next   |
+| `/play <platform URL>`        | Plays track or playlist from supported platforms |
+| `/skip`                       | Stops current track and starts next       |
 | `/queue`                      | Shows current queue                       |
-| `/pause`                      | Pause currnt playing track                |
+| `/pause`                      | Pauses currently playing track            |
 | `/resume`                     | Resume playing previously stopped track   |
 | `/clearqueue`                 | Clearing existing queue                   |
-| `/nowplaying`                 | Shows the current plating track           |
-| `/random`                     | Choses random member in voice chat        |
-| `/create_teams <teams_qty>`   | Creates n teams with random members qty   |
+| `/nowplaying`                 | Shows current track with live progress updates |
+| `/random`                     | Chooses random non-bot member in your voice channel |
+| `/create_teams <teams_qty> [mode] [team_size]` | Creates teams (create/draft mode, optional team size cap) |
 ```
 
 ## How it works (under the hood)
@@ -99,6 +101,7 @@ This section can be helpful for contributors or people who want to modify bot be
 - Bot connects to Discord voice channels using discord.py library.
 - Audio streams are extracted from supported platforms via yt‑dlp.
 - FFmpeg handles decoding and streaming audio to the voice channel.
+- `src/utils/utils.py` contains a single dependency registry (`_SYSTEM_DEPS`) and one shared checker (`check_system_dependencies`) for FFmpeg/Opus/yt-dlp.
 - Bot maintains an internal queue to manage tracks and commands (play, skip, pause, etc.).
 - Logger records bot events and errors into /logs/ for debugging.
 

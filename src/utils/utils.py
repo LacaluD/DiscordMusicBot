@@ -5,9 +5,10 @@ import time
 import asyncio
 import random
 import ctypes.util
+import shutil
 import os
 from pathlib import Path
-from typing import Dict, Optional, Any, Union
+from typing import Dict, List, Optional, Any, Union
 
 import discord
 from discord import app_commands
@@ -25,6 +26,7 @@ from src.utils.constants import (
     EXTRACT_INFO_MAX_ATTEMPTS,
     EXTRACT_INFO_RETRY_DELAY_MIN,
     EXTRACT_INFO_RETRY_DELAY_MAX,
+    _SYSTEM_DEPS
 )
 
 
@@ -114,6 +116,7 @@ def handle_restart_exception(e: BaseException, log: logging.Logger, restart_coun
         log.error(
             f"Fatal error: {error_type}: {error_msg}", exc_info=True)
         return False
+
 
 
 class Helpers:
@@ -439,6 +442,58 @@ class Helpers:
                 await vc.disconnect()
             # Can't send message
 
+    def check_system_dependencies(self) -> bool:
+        """Iterate over all required system dependencies, log their status and
+        provide consistent per-platform install hints for any that are missing.
+
+        Raises RuntimeError if any critical dependency cannot be found.
+        Returns True when every dependency is present.
+        """
+        all_ok = True
+        missing_critical: List[str] = []
+
+        for dep in _SYSTEM_DEPS:
+            dep_type: str = dep["type"]
+            location: Optional[str] = None
+
+            if dep_type == "binary":
+                location = shutil.which(dep["name"])
+            elif dep_type == "library":
+                location = ctypes.util.find_library(dep["name"])
+                # ctypes.util.find_library misses Homebrew (macOS) and some Linux paths;
+                # fall back to checking known on-disk locations.
+                if location is None:
+                    for candidate in dep.get("fallback_paths", {}).get(PLATFORM, []):
+                        if Path(candidate).exists():
+                            location = candidate
+                            break
+
+            found = location is not None
+
+            if found:
+                try:
+                    display_path = Path(location).relative_to(Path.cwd())
+                except ValueError:
+                    display_path = location
+                self.log.success(
+                    f"[Dependency] {dep['label']}: OK  ← {display_path}")
+            else:
+                all_ok = False
+                hint: str = dep["install_hints"].get(
+                    PLATFORM, "Install manually.")
+                self.log.error(
+                    f"[Dependency] {dep['label']}: NOT FOUND on {PLATFORM}")
+                self.log.info(f"  → Install with: {hint}")
+                if dep.get("critical"):
+                    missing_critical.append(dep["label"])
+
+        if missing_critical:
+            raise RuntimeError(
+                f"Missing critical system dependencies: {', '.join(missing_critical)}"
+            )
+
+        return all_ok
+
     def load_opus(self) -> bool:
         if discord.opus.is_loaded():
             return True
@@ -481,23 +536,13 @@ class Helpers:
                     discord.opus.load_opus(path)
 
                 if discord.opus.is_loaded():
-                    self.log.success(f"Opus loaded successfully from: {path}")
+                    self.log.debug(f"Opus loaded from: {path}")
                     return True
             except Exception:   # nosec: B112
                 continue
 
-        # If not found sending Error
-        self.log.error("Failed to load Opus library on system:", PLATFORM)
-        if PLATFORM == "Darwin":
-            self.log.info("Install with: brew install opus")
-        elif PLATFORM == "Linux":
-            print("Install with: apt-get install libopus0 libopus-dev")
-            self.log.info("Install with: apt-get install libopus0 libopus-dev")
-        elif PLATFORM == "Windows":
-            self.log.info("Install opus library")
-        else:
-            self.log.info("Unknown OS — install libopus manually.")
-
+        # Install hints are reported by check_system_dependencies(); just raise here.
+        self.log.error(f"Failed to load Opus library on {PLATFORM}")
         raise RuntimeError("Could not load Opus library")
 
     def chechk_cache_dir_writable(self) -> bool:

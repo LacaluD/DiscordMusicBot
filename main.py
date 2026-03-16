@@ -140,6 +140,9 @@ if __name__ == "__main__":
     log.info(
         f"Python: {PYTHON_VERSION} OS: {OS_VERSION}\n")
 
+    # Check all system dependencies (ffmpeg, opus, etc.)
+    helpers.check_system_dependencies()
+
     # Load Opus
     helpers.load_opus()
 
