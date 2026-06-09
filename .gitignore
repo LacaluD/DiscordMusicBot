@@ -26,6 +26,7 @@ wheels/
 sdist/
 downloads/
 develop-eggs/
+*_cache*
 
 # Logs
 *.log
@@ -34,13 +35,14 @@ logs/
 # Project-specific
 TODO.md
 PROJECT_STRUCTURE.md
-test_logs/
 TEMP/
-*test.*
+_test.*
 content.*
 usefull_*.md
 docs/*.txt
+docs/*-report*
 cache/
+.coverage
 
 
 # Other

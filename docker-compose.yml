@@ -31,19 +31,12 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.35'
+          cpus: '0.5'
           memory: 512M
-          pids: 64
+          pids: 80
         reservations:
-          cpus: '0.15'
+          cpus: '0.35'
           memory: 128M
-
-    healthcheck:
-      test: ["CMD", "python", "/app/src/utils/healthcheck.py"]
-      interval: 5m
-      timeout: 10s
-      retries: 3
-      start_period: 40s
 
     # Explicit network (if not exposing externally)
     networks:

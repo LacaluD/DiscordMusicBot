@@ -1,4 +1,4 @@
-name: Security Checks
+name: Main Workflow
 
 on:
   push:
@@ -8,112 +8,183 @@ on:
     branches:
       - main
 
-permissions:
-  contents: write
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  security-audit:
+  tests:
     runs-on: ubuntu-latest
-    container:
-      image: python:3.12-slim
-
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.11"]
     steps:
-      - name: Install git
-        run: |
-          apt-get update
-          apt-get install -y git
-
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.0
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6.2.0
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          persist-credentials: true
-
-      - name: Trust repo for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --no-cache-dir bandit safety autoflake isort
+          pip install --no-cache-dir -r requirements.txt
 
-      - name: Run code formatting checks
+      - name: Run tests
         run: |
-          autoflake --in-place --recursive --remove-all-unused-imports --exclude=venv .
-          isort .
+          mkdir -p docs
+          python -m coverage run -m pytest -v -c configs/pytest.ini
+          python -m coverage xml -o coverage.xml
+          python -m coverage json -o coverage.json
+          python -m coverage report | tee docs/${{ matrix.python-version }}-coverage-report.txt
+        shell: bash
+        continue-on-error: false
 
-      - name: Push everything what if were changed
-        if: github.ref == 'refs/heads/main'
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v6.0.0
+        with:
+          files: ./coverage.xml
+          fail_ci_if_error: false
+          verbose: true
+
+      - name: Upload Coverage report artifact
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: coverage-report-${{ matrix.python-version }}
+          path: |
+            docs/${{ matrix.python-version }}-coverage-report.txt
+            coverage.json
+            coverage.xml
+
+  dependency-review:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || github.event_name == 'merge_group'
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - uses: actions/dependency-review-action@v5.0.0
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.0
+
+      - name: Install dependencies
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          if [[ -n "$(git status --porcelain)" ]]; then
-            git add .
-            git commit -m "CI: auto-format code [skip ci]"
-            git push
-          else
-            echo "No formatting changes to commit."
-          fi
-
-      - name: Generate build number and commit
-        run: |
-          BILD_NUMBER=${GITHUB_RUN_NUMBER}
-          COMMIT_SHA=$(git rev-parse --short HEAD)
-
-          echo "Build: $BILD_NUMBER"
-          echo "Commit: $COMMIT_SHA"
-
-      - name: Write version.py
-        run: |
-          VERSION=$(python -c "from version import __version__; print(__version__)")
-          BUILD_NUMBER=${GITHUB_RUN_NUMBER}
-          COMMIT_SHA=$(git rev-parse --short HEAD)
-
-          echo "__version__ = '$VERSION'" > version.py
-          echo "__build__ = '$BUILD_NUMBER'" >> version.py
-          echo "__commit__ = '$COMMIT_SHA'" >> version.py
-
-      - name: Push version.py if changed
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add version.py
-          git diff --cached --quiet || git commit -m "Update version.py [skip ci]"
-          git push
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir bandit safety
 
       - name: Run Safety security checks
         env:
           SAFETY_API_KEY: ${{ secrets.SAFETY_API_KEY }}
         run: |
+          mkdir -p docs
+          set -o pipefail
           safety scan --full-report --text --non-interactive \
-          --disable-telemetry --disable-policy-fetch --exit-zero \
-          | tee docs/safety-report.txt
+          --disable-telemetry | tee docs/safety-report.txt
         shell: bash
-        continue-on-error: true
+        continue-on-error: false
 
       - name: Upload Safety report artifact
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7.0.0
         with:
           name: safety-report
           path: docs/safety-report.txt
 
       - name: Run Bandit security linter
         run: |
-          bandit -c configs/bandit.yml -r . -f txt -o docs/bandit-report.txt
+          mkdir -p docs
+          set -o pipefail
+          bandit -c configs/bandit.yml -r . -f txt \
+          --severity-level high --confidence-level high \
+          | tee docs/bandit-report.txt
         shell: bash
-        continue-on-error: true
+        continue-on-error: false
 
       - name: Upload Bandit report artifact
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7.0.0
         with:
           name: bandit-report
           path: docs/bandit-report.txt
 
-      - name: Send telegram message
+  typecheck:
+    needs: security-audit
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.12-slim
+    steps:
+      - uses: actions/checkout@v6.0.0
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir mypy
+
+      - name: Run mypy type checks
+        run: |
+          mkdir -p docs
+          set -o pipefail
+          mypy . --config-file configs/mypy.ini -v 2>docs/mypy-report-verbose.txt | tee docs/mypy-report.txt
+
+          printf '\nChecked files by mypy:\n'
+          sed -n "s/.*BuildSource(path='\([^']*\)'.*/\1/p" docs/mypy-report-verbose.txt \
+          | sort -u | tee docs/mypy-files.txt
+        shell: bash
+
+      - name: Upload mypy report artifact
         if: always()
-        uses: cbrgm/telegram-github-action@v1
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: mypy-report
+          path: docs/mypy-report.txt
+
+  formatting:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.12-slim
+    steps:
+      - uses: actions/checkout@v6.0.0
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir ruff black
+
+      - name: Run code formatting checks
+        shell: bash
+        run: |
+          ruff check .
+          black --check .
+
+  notify:
+    needs: [tests, security-audit, typecheck, formatting, dependency-review]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all reports artifact
+        if: ${{ contains(needs.*.result, 'failure') }}
+        uses: actions/download-artifact@v8.0.0
+        with:
+          path: ./reports
+        continue-on-error: true
+
+      - name: Zip reports
+        if: ${{ contains(needs.*.result, 'failure') }}
+        run: |
+          if ls reports/* 1> /dev/null 2>&1; then
+            zip -j reports/all-reports.zip reports/*.txt reports/*.json reports/*.xml
+          fi
+        continue-on-error: true
+
+      - name: Send success telegram message
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        uses: cbrgm/telegram-github-action@v1.4.0
         with:
           token: ${{ secrets.TG_BOT_TOKEN }}
           to: ${{ secrets.TG_CHAT_ID }}
@@ -122,7 +193,50 @@ jobs:
             **Rep. Name:** [${{ github.repository }}](${{ github.server_url }}/${{ github.repository }})
 
             Branch: `${{ github.ref_name }}`
-            Commit: [${{ github.event.head_commit.message }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            Commit: [${{ github.event_name == 'pull_request' && github.event.pull_request.title || github.event.head_commit.message }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
             Author Name: ${{ github.actor }}
 
-            Security checks have completed!
+            ✅ Security checks have completed successfully!
+
+      - name: Check if reports exist
+        id: check_reports
+        run: |
+          if [ -f "./reports/all-reports.zip" ]; then
+            echo "has_reports=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_reports=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send failure telegram message with reports
+        if: ${{ contains(needs.*.result, 'failure') && steps.check_reports.outputs.has_reports == 'true' }}
+        uses: cbrgm/telegram-github-action@v1.4.0
+        with:
+          token: ${{ secrets.TG_BOT_TOKEN }}
+          to: ${{ secrets.TG_CHAT_ID }}
+          media: ./reports/all-reports.zip
+          media-type: document
+          disable-web-page-preview: true
+          message: |
+            **Rep. Name:** [${{ github.repository }}](${{ github.server_url }}/${{ github.repository }})
+
+            Branch: `${{ github.ref_name }}`
+            Commit: [${{ github.event_name == 'pull_request' && github.event.pull_request.title || github.event.head_commit.message }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            Author Name: ${{ github.actor }}
+
+            ❌ Security checks have failed!
+
+      - name: Send failure telegram message without reports
+        if: ${{ contains(needs.*.result, 'failure') && steps.check_reports.outputs.has_reports == 'false' }}
+        uses: cbrgm/telegram-github-action@v1.4.0
+        with:
+          token: ${{ secrets.TG_BOT_TOKEN }}
+          to: ${{ secrets.TG_CHAT_ID }}
+          disable-web-page-preview: true
+          message: |
+            **Rep. Name:** [${{ github.repository }}](${{ github.server_url }}/${{ github.repository }})
+
+            Branch: `${{ github.ref_name }}`
+            Commit: [${{ github.event_name == 'pull_request' && github.event.pull_request.title || github.event.head_commit.message }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            Author Name: ${{ github.actor }}
+
+            ❌ Security checks have failed!

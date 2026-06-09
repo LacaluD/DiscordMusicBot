@@ -1,9 +1,67 @@
+# Python cache
 __pycache__
+__pycache__/
 *.pyc
-*.pyo
-*.pyd
+
+# Virtual environments
 .env
-logs/
-cache/
-.git
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# IDE / editor settings
+.idea/
 .vscode/
+.DS_Store
+
+# Build / distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+wheels/
+sdist/
+downloads/
+develop-eggs/
+
+# Logs
+logs/
+*.log
+
+# Project-specific
+TODO.md
+PROJECT_GOAL.md
+*_cache
+TEMP/
+
+# Reports
+*_reports/
+*.reports/
+*-reports/
+*_report*
+*-report*
+*.report*
+coverage/
+.coverage
+configs/coverage.json
+docs/mypy-files.txt
+.github/
+.mypy_cache/
+.pytest_cache/
+
+# Other
+cython_debug/
+.pytype/
+__pypackages__/
+pipenv.lock
+.python-version
+/site
+.mo
+.pot
+pip-log.txt
+*.manifest
+*.spec

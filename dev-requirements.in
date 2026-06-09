@@ -1,0 +1,15 @@
+discord.py[voice]>=2.7.1
+yt_dlp>=2026.2.4
+loguru>=0.7.3
+pydantic-settings>=2.14.1
+
+pytest
+pytest-mock
+pytest-cov
+coverage
+ruff
+black
+mypy
+bandit
+safety
+pip-tools

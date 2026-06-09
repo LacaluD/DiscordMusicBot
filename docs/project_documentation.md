@@ -1,31 +1,31 @@
-## Полезные проверки команд:
+## Useful command checks:
 
-@commands.has_role("DJ") - требует роль
-@commands.is_owner() - только владелец бота
-@commands.guild_only() - только на серверах (не в ЛС)
+@commands.has_role("DJ") - requires a specific role
+@commands.is_owner() - bot owner only
+@commands.guild_only() - servers only (not in DMs)
 
-## Сooldown parameters:
+## Cooldown parameters:
 
-1 - количество использований
-2 - период в секундах
-BucketType.user - на каждого пользователя отдельно
+1 - number of uses
+2 - time period in seconds
+BucketType.user - per user
 
 ## Other variants:
 
-BucketType.guild - на весь сервер
-BucketType.channel - на канал
+BucketType.guild - per server
+BucketType.channel - per channel
 
 ## System dependencies and startup check
 
-Проект использует внешний стек зависимостей для голоса/извлечения медиа:
+The project uses external dependencies for voice and media extraction:
 - FFmpeg (binary)
 - Opus / libopus (system library)
 - yt-dlp (binary)
 
-Проверка выполнена через единый реестр `_SYSTEM_DEPS` и единый метод `check_system_dependencies()` в `src/utils/utils.py`.
+Validation is centralized via the `_SYSTEM_DEPS` registry and the `check_system_dependencies()` function in `src/utils/utils.py`.
 
-Поведение:
-- На старте бот итерируется по всем зависимостям из `_SYSTEM_DEPS`.
-- Для каждой зависимости логируется единый статус `OK`/`NOT FOUND`.
-- При отсутствии зависимости выводится единая подсказка по установке для текущей ОС.
-- Если отсутствует хотя бы одна `critical` зависимость, запуск прерывается с `RuntimeError`.
+Behavior:
+- On startup, the bot iterates through all dependencies from `_SYSTEM_DEPS`.
+- For each dependency, a unified `OK`/`NOT FOUND` status is logged.
+- If a dependency is missing, a platform-specific installation hint is shown.
+- If at least one `critical` dependency is missing, startup is aborted with `RuntimeError`.

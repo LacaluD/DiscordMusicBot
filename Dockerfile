@@ -1,31 +1,62 @@
 # 1. Base Image
-FROM python:3.12-slim
+FROM python:3.12-slim AS builder
 
-# 2. Working Dir
-WORKDIR /app
-
-# 3. Updating and upgrading all system dependencies (ffmpeg)
+# 3. Upgrading all system + external dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
+    curl \
+    xz-utils \
     libopus0 \
     && apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
     && rm -rf /var/lib/apt/lists/*
 
-# 4. Installing neccessesary packages (NodeJs)
-# Probably no need for now
+# 3. Download ffmpeg and clean after
+RUN curl -L https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+    -o /tmp/ffmpeg.tar.xz && \
+    tar -xJ -C /tmp -f /tmp/ffmpeg.tar.xz && \
+    mv /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffmpeg /usr/local/bin/ffmpeg && \
+    chmod +x /usr/local/bin/ffmpeg && \
+    rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-master-latest-linux64-gpl
+
+
+# 4. Setting workdir
+WORKDIR /app
 
 # 5. Copying requirements.txt
 COPY requirements.txt .
 
-# 6. Update pip and Install requirements
+# 6. Update pip and Install requirements with /install prefix
 RUN pip install --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-# 7. COPY project
-COPY . .
+
+# Runner
+FROM python:3.12-slim AS runner
+
+# 1. Upgrading all system + external dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libopus0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Copy already built dependencies from builder
+COPY --from=builder /install /usr/local
+
+# 3. Coping ffmpeg binary file from builder stage
+COPY --from=builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
+
+# 4. Copying codebase
+COPY . /app
+
+# 5. Setting workdir
+WORKDIR /app
+
+# 6. Creating non-root user
+RUN useradd -m appuser && chown -R appuser:appuser /app
+
+# 7. Starting container as non-root user
+USER appuser
 
 # 8. Clearing Python cache and compiled files
-RUN find . -type d -name "__pycache__" -exec rm -rf {} + \
+RUN find . -depth -type d -name "__pycache__" -exec rm -rf {} \; \
     && find . -type f -name "*.pyc" -delete
 
 # 9. CMD to run

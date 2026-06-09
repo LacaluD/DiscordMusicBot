@@ -1,4 +1,4 @@
-discord.py[voice]
-yt_dlp
-python-dotenv
-loguru
+discord.py[voice]>=2.7.1
+yt_dlp>=2026.2.4
+loguru>=0.7.3
+pydantic-settings>=2.14.1
