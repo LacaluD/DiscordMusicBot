@@ -23,12 +23,12 @@ docker-clean: docker-stop docker-rm
 	docker rmi DiscordMusicBot:latest
 
 tests:
+	python -m coverage erase
 	python -m coverage run -m pytest -v -c configs/pytest.ini
 
 # Will run normally only after tests run
 tests-build-cov-report: tests
 	python -m coverage report | tee docs/coverage-report.txt
-
 
 sec-bandit:
 	bandit -c configs/bandit.yml -r . -f txt \
