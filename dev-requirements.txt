@@ -218,6 +218,8 @@ tqdm==4.68.1
     # via nltk
 truststore==0.10.4
     # via safety
+types-yt-dlp==2026.3.17.20260605
+    # via -r dev-requirements.in
 typer==0.25.1
     # via safety
 typing-extensions==4.15.0

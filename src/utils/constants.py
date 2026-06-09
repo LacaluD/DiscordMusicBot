@@ -4,7 +4,7 @@ import os
 import sys
 import platform
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Dict, Any, List, cast
 
 import yt_dlp
 
@@ -50,8 +50,8 @@ YDL_OPTIONS_PLAYLIST: Dict[str, Any] = {
     "no_warnings": True,
 }
 
-YDL_SOLO = yt_dlp.YoutubeDL(YDL_OPTIONS_ONE_TRACK_ONLY)
-YDL_PLAYLISTS = yt_dlp.YoutubeDL(YDL_OPTIONS_PLAYLIST)
+YDL_SOLO = yt_dlp.YoutubeDL(cast(Any, YDL_OPTIONS_ONE_TRACK_ONLY))
+YDL_PLAYLISTS = yt_dlp.YoutubeDL(cast(Any, YDL_OPTIONS_PLAYLIST))
 
 FFMPEG_OPTIONS: Dict[str, str] = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -re",

@@ -146,7 +146,7 @@ async def main(logger: Logger, helpers: Helpers) -> None:
             await bot.start(settings.BOT_TOKEN)
     finally:
         for vc in [vc for vc in bot.voice_clients]:
-            await vc.disconnect()
+            await vc.disconnect(force=True)
 
 
 if __name__ == "__main__":

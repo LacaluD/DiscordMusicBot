@@ -10,6 +10,7 @@ coverage
 ruff
 black
 mypy
+types-yt-dlp
 bandit
 safety
 pip-tools

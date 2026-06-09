@@ -36,10 +36,11 @@ sec-bandit:
           | tee docs/bandit-report.txt
 
 lint:
-	mypy src/ --ignore-missing-imports --explicit-package-bases --config-file configs/mypy.ini
+	mypy . --config-file configs/mypy.ini -v 2>docs/mypy-report-verbose.txt | tee docs/mypy-report.txt
 
-lint-calls:
-	mypy src/ --ignore-missing-imports --explicit-package-bases --enable-error-code call-arg --config-file configs/mypy.ini
+	printf '\nChecked files by mypy:\n'
+	sed -n "s/.*BuildSource(path='\([^']*\)'.*/\1/p" docs/mypy-report-verbose.txt \
+	| sort -u | tee docs/mypy-files.txt
 
 typecheck:
 	ruff check .
