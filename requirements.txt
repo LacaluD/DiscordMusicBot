@@ -18,12 +18,8 @@ attrs==25.4.0
     # via aiohttp
 cffi==2.0.0
     # via pynacl
-davey==0.1.4
-    # via discord-py
-discord-py[voice]==2.7.1
-    # via
-    #   -r requirements.in
-    #   discord-py
+discord-py==2.7.1
+    # via -r requirements.in
 frozenlist==1.8.0
     # via
     #   aiohttp
@@ -49,11 +45,12 @@ pydantic-core==2.46.4
 pydantic-settings==2.14.1
     # via -r requirements.in
 pynacl==1.6.2
-    # via discord-py
+    # via -r requirements.in
 python-dotenv==1.2.2
     # via pydantic-settings
 typing-extensions==4.15.0
     # via
+    #   aiohttp
     #   aiosignal
     #   multidict
     #   pydantic
@@ -65,5 +62,5 @@ typing-inspection==0.4.2
     #   pydantic-settings
 yarl==1.22.0
     # via aiohttp
-yt-dlp==2026.2.21
+yt-dlp==2026.6.9
     # via -r requirements.in

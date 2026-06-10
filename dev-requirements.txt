@@ -56,12 +56,8 @@ cryptography==48.0.0
     # via
     #   authlib
     #   joserfc
-davey==0.1.5
-    # via discord-py
-discord-py[voice]==2.7.1
-    # via
-    #   -r dev-requirements.in
-    #   discord-py
+discord-py==2.7.1
+    # via -r dev-requirements.in
 dparse==0.6.4
     # via
     #   safety
@@ -111,7 +107,7 @@ multidict==6.7.1
     # via
     #   aiohttp
     #   yarl
-mypy==2.1.0
+mypy[install-types]==2.1.0
     # via -r dev-requirements.in
 mypy-extensions==1.1.0
     # via
@@ -160,7 +156,7 @@ pygments==2.20.0
     #   pytest
     #   rich
 pynacl==1.6.2
-    # via discord-py
+    # via -r dev-requirements.in
 pyproject-hooks==1.2.0
     # via
     #   build
@@ -218,10 +214,10 @@ tqdm==4.68.1
     # via nltk
 truststore==0.10.4
     # via safety
-types-yt-dlp==2026.3.17.20260605
-    # via -r dev-requirements.in
 typer==0.25.1
     # via safety
+types-yt-dlp==2026.3.17.20260605
+    # via -r dev-requirements.in
 typing-extensions==4.15.0
     # via
     #   aiohttp
@@ -242,11 +238,13 @@ typing-inspection==0.4.2
     # via
     #   pydantic
     #   pydantic-settings
+websockets==16.0
+    # via types-yt-dlp
 wheel==0.47.0
     # via pip-tools
 yarl==1.24.2
     # via aiohttp
-yt-dlp==2026.3.21
+yt-dlp==2026.3.17
     # via -r dev-requirements.in
 
 # The following packages are considered to be unsafe in a requirements file:

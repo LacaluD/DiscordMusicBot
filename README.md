@@ -11,6 +11,14 @@ The bot currently supports [the following platforms](https://github.com/yt-dlp/y
 - Live now-playing embed with progress updates.
 - Structured logging and CI checks for quality and security.
 
+## Known Issues
+
+### PyNaCl version conflict (discord.py voice)
+`discord.py[voice]` currently pins `PyNaCl<1.6` on PyPI, but `pynacl==1.5.0` is affected by
+CVE-2025-69277. The fix is already merged in the discord.py repo but not yet released in PyPi.
+
+**Workaround:** automatically installing pynacl==1.6.2
+
 ## Project Structure (Skeleton)
 
 ```text

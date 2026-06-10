@@ -41,6 +41,7 @@ content.*
 usefull_*.md
 docs/*.txt
 docs/*-report*
+.safety-project.ini
 cache/
 .coverage
 
