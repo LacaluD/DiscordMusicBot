@@ -14,7 +14,8 @@ This project includes a Makefile for common local and CI-like routines.
 | cmd | what it does |
 | --- | --- |
 | `make docker-build` | Build Docker image |
-| `make docker-run` | Run container from built image |
+| `make docker-run-manually` | Runs the container using standalone Docker |
+| `make docker-run-compose` | Runs the container(s) using Docker Compose |
 | `make docker-stop` | Stop running container |
 | `make docker-rm` | Remove stopped container |
 | `make docker-clean` | Stop container, remove container and image |

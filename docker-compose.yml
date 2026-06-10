@@ -1,6 +1,8 @@
 services:
   bot:
     build: .
+    platform: linux/amd64
+    image: discord_music_bot:latest
     container_name: DiscordMusicBot
     env_file:
       - .env
@@ -35,7 +37,7 @@ services:
           memory: 512M
           pids: 80
         reservations:
-          cpus: '0.35'
+          cpus: '0.25'
           memory: 128M
 
     # Explicit network (if not exposing externally)

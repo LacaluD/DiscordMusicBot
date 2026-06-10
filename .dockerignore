@@ -36,7 +36,11 @@ logs/
 TODO.md
 PROJECT_GOAL.md
 *_cache
+*_cache/
 TEMP/
+docs/
+*.md
+.github/
 
 # Reports
 *_reports/
@@ -47,7 +51,9 @@ TEMP/
 *.report*
 coverage/
 .coverage
-configs/coverage.json
+*.ini
+configs/*.ini
+configs/*.yml
 docs/mypy-files.txt
 .github/
 .mypy_cache/

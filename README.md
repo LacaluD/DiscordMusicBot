@@ -21,7 +21,7 @@ The bot currently supports [the following platforms](https://github.com/yt-dlp/y
 `discord.py[voice]` currently pins `PyNaCl<1.6` on PyPI, but `pynacl==1.5.0` is affected by
 CVE-2025-69277. The fix is already merged in the discord.py repo but not yet released in PyPi.
 
-**Workaround:** automatically installing pynacl==1.6.2
+**Workaround:** automatically installing pynacl==1.6.2 davey>=0.1.0
 
 ## Project Structure (Skeleton)
 
@@ -118,12 +118,12 @@ Image size: ~569MB (multi-stage) vs ~1.09GB (single-stage).
 ### Build comparison
 | Build type   | Image size | Content size |
 |--------------|------------|--------------|
-| Multi-stage  | 569 MB     |  139 MB      |
+| Multi-stage  | 561 MB     |  143 MB      |
 | Single-stage | 1.09 GB    |  272 MB      |
 
 To run application via docker compose use the following command
 ```zsh
-docker compose up -d
+make docker-run-compose
 ```
 
 docker compose details

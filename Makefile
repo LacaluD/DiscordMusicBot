@@ -5,22 +5,25 @@ install:
 	pip install -r requirements.txt
 
 install-dev:
-	pip install -r dev_requirements.txt
+	pip install -r dev-requirements.txt
 
 docker-build:
-	docker build -t DiscordMusicBot:latest .
+	docker buildx build --platform linux/amd64 -t discord_music_bot:latest .
 
-docker-run:
-	docker run DiscordMusicBot:latest
+docker-run-manually:  docker-build
+	docker run --platform linux/amd64 --env-file .env -d discord_music_bot:latest
+
+docker-run-compose:
+	docker compose up -d
 
 docker-stop:
-	docker stop $$(docker ps -aq --filter ancestor=DiscordMusicBot:latest) || true
+	docker stop $$(docker ps -aq --filter ancestor=discord_music_bot:latest) || true
 
 docker-rm:
-	docker rm $$(docker ps -aq --filter ancestor=DiscordMusicBot:latest) || true
+	docker rm $$(docker ps -aq --filter ancestor=discord_music_bot:latest) || true
 
 docker-clean: docker-stop docker-rm
-	docker rmi DiscordMusicBot:latest
+	docker rmi discord_music_bot:latest
 
 tests:
 	python -m coverage erase

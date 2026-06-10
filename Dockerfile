@@ -50,7 +50,10 @@ COPY . /app
 WORKDIR /app
 
 # 6. Creating non-root user
-RUN useradd -m appuser && chown -R appuser:appuser /app
+RUN useradd -m appuser && \
+    chown -R appuser:appuser /app && \
+    mkdir -p /home/appuser/.cache/yt-dlp && \
+    chown -R appuser:appuser /home/appuser/.cache
 
 # 7. Starting container as non-root user
 USER appuser

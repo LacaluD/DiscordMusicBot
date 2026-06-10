@@ -144,7 +144,7 @@ jobs:
           path: docs/mypy-report-verbose.txt
 
   formatting:
-    needs: typecheck
+    needs: [typecheck, tests, dependency-review]
     runs-on: ubuntu-latest
     container:
       image: python:3.12-slim
