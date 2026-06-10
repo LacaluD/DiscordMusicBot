@@ -25,6 +25,7 @@ docker-clean: docker-stop docker-rm
 tests:
 	python -m coverage erase
 	python -m coverage run -m pytest -v -c configs/pytest.ini
+	python -m coverage report | tee docs/coverage-report.txt
 
 # Will run normally only after tests run
 tests-build-cov-report: tests
@@ -36,7 +37,7 @@ sec-bandit:
           | tee docs/bandit-report.txt
 
 lint:
-	mypy . --config-file configs/mypy.ini -v 2>docs/mypy-report-verbose.txt | tee docs/mypy-report.txt
+	mypy . --config-file configs/mypy.ini -v > docs/mypy-report-verbose.txt 2>&1
 
 	printf '\nChecked files by mypy:\n'
 	sed -n "s/.*BuildSource(path='\([^']*\)'.*/\1/p" docs/mypy-report-verbose.txt \

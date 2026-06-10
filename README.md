@@ -1,5 +1,9 @@
 # DiscordMusicBot
 
+[![CI](https://img.shields.io/github/actions/workflow/status/LacaluD/flowguard/main.yml?branch=main&label=CI)](https://github.com/LacaluD/flowguard/actions/workflows/main.yml)
+[![Coverage](https://codecov.io/gh/LacaluD/flowguard/graph/badge.svg?branch=main)](https://codecov.io/gh/LacaluD/flowguard)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 Lightweight Discord music bot with slash commands for playback, queue management, and a small set of team/fun utilities.
 The bot currently supports [the following platforms](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
 

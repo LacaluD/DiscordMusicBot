@@ -129,7 +129,7 @@ jobs:
         run: |
           mkdir -p docs
           set -o pipefail
-          mypy . --config-file configs/mypy.ini -v 2>docs/mypy-report-verbose.txt | tee docs/mypy-report.txt
+          mypy . --config-file configs/mypy.ini -v > docs/mypy-report-verbose.txt 2>&1
 
           printf '\nChecked files by mypy:\n'
           sed -n "s/.*BuildSource(path='\([^']*\)'.*/\1/p" docs/mypy-report-verbose.txt \
@@ -141,7 +141,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.0
         with:
           name: mypy-report
-          path: docs/mypy-report.txt
+          path: docs/mypy-report-verbose.txt
 
   formatting:
     needs: typecheck
