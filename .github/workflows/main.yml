@@ -160,8 +160,18 @@ jobs:
           ruff check .
           black --check .
 
-  notify:
+  build_docker_image:
     needs: [tests, security-audit, typecheck, formatting, dependency-review]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.0
+      - name: Build Docker image
+        run: |
+          make docker-build
+        shell: bash
+
+  notify:
+    needs: [tests, security-audit, typecheck, formatting, dependency-review, build_docker_image]
     if: always() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
