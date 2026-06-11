@@ -1,10 +1,10 @@
 """Storage module for constants"""
 
 import os
-import sys
 import platform
+import sys
 from pathlib import Path
-from typing import Dict, Any, List, cast
+from typing import Any, Dict, List, cast
 
 import yt_dlp
 
@@ -31,6 +31,7 @@ CENTR_MESSAGES: Dict[str, str] = {
     "not_in_voice_ch": "⚠️ Bot is not in voice chanel",
     "no_url": "❌ Paste the URL after `/play` command!",
     "not_connected_to_chanel": "⛔ Bot is not connected to voice channel!",
+    "lack_of_users": "⚠️ Need at least 2 non-bot members in voice channel.",
 }
 
 YDL_OPTIONS_ONE_TRACK_ONLY: Dict[str, Any] = {

@@ -1,15 +1,15 @@
 """Dependency checks and runtime loading helpers for system media libraries."""
 
+import ctypes.util
 import os
 import shutil
-import ctypes.util
 from pathlib import Path
 from typing import List, Optional, cast
 
 import discord
 from loguru import logger
 
-from src.utils.constants import CACHE_DIR, PLATFORM, _SYSTEM_DEPS
+from src.utils.constants import _SYSTEM_DEPS, CACHE_DIR, PLATFORM
 
 
 def check_system_dependencies() -> bool:

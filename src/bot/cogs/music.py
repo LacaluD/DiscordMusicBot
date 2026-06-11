@@ -1,22 +1,19 @@
 """Music playback slash commands and live now-playing embed logic."""
 
 from __future__ import annotations
-from typing import Optional, List, Any, Dict, TYPE_CHECKING, cast
 
-import time
 import asyncio
 import itertools
+import time
+from collections import deque
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, cast
 
 import discord
-from loguru import logger
-from discord import Embed
-from collections import deque
+from discord import Embed, app_commands
 from discord.ext import commands
-from discord import app_commands
 from discord.voice_client import VoiceClient
+from loguru import logger
 
-from src.utils.logger import log_exception_short
-from src.utils.handlers import if_single_track_slash, if_playlist_slash
 from src.utils.checks import (
     slash_check_guild_only,
     slash_check_user_in_voice,
@@ -24,14 +21,16 @@ from src.utils.checks import (
 )
 from src.utils.constants import (
     CENTR_MESSAGES,
-    YDL_SOLO,
     EXTRACT_INFO_MAX_ATTEMPTS,
     MAX_EMBEDS_PER_GUILD,
+    YDL_SOLO,
 )
+from src.utils.handlers import if_playlist_slash, if_single_track_slash
+from src.utils.logger import log_exception_short
 
 if TYPE_CHECKING:
-    from src.bot.bot_utils import BotUtils
     from src.bot.bot_state import BotState
+    from src.bot.bot_utils import BotUtils
     from src.utils.utils import Helpers
 
 
@@ -61,10 +60,7 @@ class MusicCog(commands.Cog):
     @app_commands.check(slash_check_guild_only)
     @app_commands.check(slash_check_user_in_voice)
     async def play(self, interaction: discord.Interaction, url: str) -> None:
-        """Plays track/playlist in discord voice chanel.
-        Attributes
-
-        url: platform url."""
+        """Handle /play: validate URL, connect voice, and queue track(s)."""
         await interaction.response.defer()
 
         # Check if url is provided
@@ -145,7 +141,7 @@ class MusicCog(commands.Cog):
     @app_commands.check(slash_check_guild_only)
     @app_commands.check(slash_check_user_same_channel_as_bot)
     async def skip(self, interaction: discord.Interaction) -> None:
-        """Skips currently playing track"""
+        """Stop the current track and trigger playback of the next one."""
         guild = cast(discord.Guild, interaction.guild)
         vc: Optional[VoiceClient] = cast(Optional[VoiceClient], guild.voice_client)
 
@@ -158,9 +154,7 @@ class MusicCog(commands.Cog):
     @app_commands.command(name="queue", description="Shows queue of tracks")
     @app_commands.check(slash_check_guild_only)
     async def queue(self, interaction: discord.Interaction) -> None:
-        """Shows queue of tracks.
-        Expected structure: {687033302153953306: {'source': <discord.player.FFmpegPCMAudio object at 0x108a0f700>,
-        'title': 'Rule #1 (feat. Lil Yachty)', 'duration': 154.741}}"""
+        """Show the current track and upcoming queue for the guild."""
         guild = cast(discord.Guild, interaction.guild)
         guild_id = guild.id
         queue = self._get_queue(guild_id)
@@ -208,7 +202,7 @@ class MusicCog(commands.Cog):
     @app_commands.check(slash_check_guild_only)
     @app_commands.check(slash_check_user_same_channel_as_bot)
     async def pause(self, interaction: discord.Interaction) -> None:
-        """Pause playback"""
+        """Pause playback and store the elapsed position for resume."""
         guild = cast(discord.Guild, interaction.guild)
         vc: Optional[VoiceClient] = cast(Optional[VoiceClient], guild.voice_client)
         guild_id = guild.id
@@ -232,7 +226,7 @@ class MusicCog(commands.Cog):
     @app_commands.check(slash_check_guild_only)
     @app_commands.check(slash_check_user_same_channel_as_bot)
     async def resume(self, interaction: discord.Interaction) -> None:
-        """Resume playback"""
+        """Resume paused playback and restore timing state."""
         guild = cast(discord.Guild, interaction.guild)
         vc: Optional[VoiceClient] = cast(Optional[VoiceClient], guild.voice_client)
         guild_id = guild.id
@@ -256,7 +250,7 @@ class MusicCog(commands.Cog):
     @app_commands.command(name="clearqueue", description="Clear the queue of tracks")
     @app_commands.check(slash_check_guild_only)
     async def clearq(self, interaction: discord.Interaction) -> None:
-        """Clear the queue of tracks"""
+        """Clear all queued tracks for the current guild."""
         guild = cast(discord.Guild, interaction.guild)
         guild_id = guild.id
         queue = self._get_queue(guild_id)
@@ -277,7 +271,7 @@ class MusicCog(commands.Cog):
     )
     @app_commands.check(slash_check_guild_only)
     async def now(self, interaction: discord.Interaction) -> None:
-        """Shows currently playing track with live progress updates"""
+        """Send a now-playing embed and start periodic updates."""
         guild = cast(discord.Guild, interaction.guild)
         guild_id = guild.id
 
@@ -289,24 +283,7 @@ class MusicCog(commands.Cog):
         if guild_id not in self.bot_state.now_playing_messages:
             self.bot_state.now_playing_messages[guild_id] = []
 
-        current_count = len(self.bot_state.now_playing_messages[guild_id])
-        self.logger.debug(
-            f"Current number of embed for guild: {guild_id}: {current_count}/{MAX_EMBEDS_PER_GUILD}"
-        )
-
-        # Checking embed limit
-        if current_count >= MAX_EMBEDS_PER_GUILD:
-            self.logger.debug(f"The limit has been reached! Deleting the old embed")
-            oldest_message = self.bot_state.now_playing_messages[guild_id].pop(0)
-
-            # Mark msg as deleted
-            self.bot_state.deleted_messages.add(oldest_message.id)
-
-            try:
-                await oldest_message.delete()
-                self.logger.debug(f"Old embed deleted successfully")
-            except Exception as e:
-                self.logger.debug(f"Could not delete oldest embed: {e}")
+        await self._check_embed_limit(guild_id)
 
         embed = await self._create_now_playing_embed(guild_id)
         await interaction.response.send_message(embed=embed)
@@ -332,6 +309,27 @@ class MusicCog(commands.Cog):
             self._update_now_playing(guild_id, message, initial_track, 0)
         )
         self.bot_state.now_playing_tasks[guild_id] = task
+
+    async def _check_embed_limit(self, guild_id: int) -> None:
+        """Keep only the latest now-playing embeds within the per-guild limit."""
+        current_count = len(self.bot_state.now_playing_messages[guild_id])
+        self.logger.debug(
+            f"Current number of embed for guild: {guild_id}: {current_count}/{MAX_EMBEDS_PER_GUILD}"
+        )
+
+        # Checking embed limit
+        if current_count >= MAX_EMBEDS_PER_GUILD:
+            self.logger.debug(f"The limit has been reached! Deleting the old embed")
+            oldest_message = self.bot_state.now_playing_messages[guild_id].pop(0)
+
+            # Mark msg as deleted
+            self.bot_state.deleted_messages.add(oldest_message.id)
+
+            try:
+                await oldest_message.delete()
+                self.logger.debug(f"Old embed deleted successfully")
+            except Exception as e:
+                self.logger.debug(f"Could not delete oldest embed: {e}")
 
     async def _create_now_playing_embed(self, guild_id: int) -> Embed:
         """Build a now-playing embed reflecting current status and progress."""
@@ -460,7 +458,7 @@ class MusicCog(commands.Cog):
         initial_title: str,
         start_update_count: int,
     ) -> None:
-        """Background task to update now playing embed"""
+        """Periodically refresh the now-playing embed until stop conditions are met."""
         update_count = start_update_count
         max_updates = 30
 
@@ -479,41 +477,17 @@ class MusicCog(commands.Cog):
 
                 # Check connection
                 if not vc or not vc.is_connected():
-                    try:
-                        await message.delete()
-                    except (discord.NotFound, discord.HTTPException):
-                        pass
-                    if (
-                        guild_id in self.bot_state.now_playing_messages
-                        and message in self.bot_state.now_playing_messages[guild_id]
-                    ):
-                        self.bot_state.now_playing_messages[guild_id].remove(message)
+                    await self._cleanup_now_playing(message=message, guild_id=guild_id)
                     break
 
                 # Check if track changed
                 if guild_id not in self.bot_state.current_track:
-                    try:
-                        await message.delete()
-                    except (discord.NotFound, discord.HTTPException):
-                        pass
-                    if (
-                        guild_id in self.bot_state.now_playing_messages
-                        and message in self.bot_state.now_playing_messages[guild_id]
-                    ):
-                        self.bot_state.now_playing_messages[guild_id].remove(message)
+                    await self._cleanup_now_playing(message=message, guild_id=guild_id)
                     break
 
                 current_title = self.bot_state.current_track[guild_id].get("title")
                 if current_title != initial_title:
-                    try:
-                        await message.delete()
-                    except (discord.NotFound, discord.HTTPException):
-                        pass
-                    if (
-                        guild_id in self.bot_state.now_playing_messages
-                        and message in self.bot_state.now_playing_messages[guild_id]
-                    ):
-                        self.bot_state.now_playing_messages[guild_id].remove(message)
+                    await self._cleanup_now_playing(message=message, guild_id=guild_id)
                     break
 
                 # Check if track ended
@@ -524,18 +498,9 @@ class MusicCog(commands.Cog):
                             progress["percentage"] >= 99
                             or progress["elapsed"] >= progress["duration"]
                         ):
-                            try:
-                                await message.delete()
-                            except (discord.NotFound, discord.HTTPException):
-                                pass
-                            if (
-                                guild_id in self.bot_state.now_playing_messages
-                                and message
-                                in self.bot_state.now_playing_messages[guild_id]
-                            ):
-                                self.bot_state.now_playing_messages[guild_id].remove(
-                                    message
-                                )
+                            await self._cleanup_now_playing(
+                                message=message, guild_id=guild_id
+                            )
                             break
 
                 # Handle pause
@@ -578,6 +543,20 @@ class MusicCog(commands.Cog):
             current_task = self.bot_state.now_playing_tasks.get(guild_id)
             if current_task is asyncio.current_task():
                 del self.bot_state.now_playing_tasks[guild_id]
+
+    async def _cleanup_now_playing(
+        self, message: discord.Message, guild_id: int
+    ) -> None:
+        """Delete a now-playing message and remove it from guild tracking."""
+        try:
+            await message.delete()
+        except (discord.NotFound, discord.HTTPException):
+            pass
+        if (
+            guild_id in self.bot_state.now_playing_messages
+            and message in self.bot_state.now_playing_messages[guild_id]
+        ):
+            self.bot_state.now_playing_messages[guild_id].remove(message)
 
 
 async def setup(

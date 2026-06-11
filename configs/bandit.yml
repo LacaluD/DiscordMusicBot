@@ -1,4 +1,3 @@
-# FILE: bandit.yml
 exclude_dirs: ['.github', '.venv', 'configs', 'docs', 'logs', '**/tests/*', 'dist', 'build', '__pycache__']
 
 skips: ['B101']

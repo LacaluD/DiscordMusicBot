@@ -51,7 +51,7 @@ typecheck:
 	black --check .
 
 format:
-	ruff check . --fix
+	ruff check . --select I --fix
 	black .
 
 black-diff:

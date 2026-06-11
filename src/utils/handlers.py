@@ -1,15 +1,14 @@
 """Queue handling helpers for slash commands in the music cog."""
 
 from collections.abc import Awaitable
-from typing import Dict, Any, Union, Callable
+from typing import Any, Callable, Dict, Union
 
 import discord
-from discord.ext import commands
 from discord import VoiceChannel, VoiceClient
-
+from discord.ext import commands
 from loguru import logger
 
-from src.utils.constants import YDL_SOLO, MAX_QUEUE, YDL_PLAYLISTS
+from src.utils.constants import MAX_QUEUE, YDL_PLAYLISTS, YDL_SOLO
 from src.utils.logger import log_exception_short
 
 

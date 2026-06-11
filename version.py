@@ -1,12 +1,12 @@
 """Version metadata for the running application build."""
 
-import subprocess  # nosec B404
+import subprocess
 
 __version__ = "0.0.3"
 
 try:
     __build__ = (
-        subprocess.check_output(  # nosec B603 B607
+        subprocess.check_output(
             ["git", "rev-list", "--count", "HEAD"],
             stderr=subprocess.DEVNULL,
         )
@@ -14,7 +14,7 @@ try:
         .strip()
     )
     __commit__ = (
-        subprocess.check_output(  # nosec B603 B607
+        subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
             stderr=subprocess.DEVNULL,
         )

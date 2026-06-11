@@ -1,12 +1,12 @@
 """Voice connection commands for joining and leaving channels."""
 
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, cast
 
 import discord
-from discord.ext import commands
 from discord import app_commands
-
+from discord.ext import commands
 from loguru import logger
 
 from src.utils.checks import (

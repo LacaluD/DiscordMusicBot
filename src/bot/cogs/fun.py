@@ -5,22 +5,22 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
-from typing import Optional, List, Dict, Any, Callable, cast
+from typing import Any, Callable, Dict, List, Optional, Tuple, cast
 
 import discord
-from discord import Embed
+from discord import Embed, app_commands
 from discord.ext import commands
-from discord import app_commands
 
 from src.utils.checks import (
     slash_check_guild_only,
     slash_check_user_in_voice,
     slash_check_user_same_channel_as_bot,
 )
+from src.utils.constants import CENTR_MESSAGES
 
 
 class TeamRerollView(discord.ui.View):
-    """View with a reroll button for team generation messages"""
+    """View that adds a reroll button to team generation messages."""
 
     def __init__(
         self,
@@ -56,7 +56,7 @@ class FunCog(commands.Cog):
     @app_commands.check(slash_check_user_in_voice)
     @app_commands.check(slash_check_user_same_channel_as_bot)
     async def random_member_in_voice(self, interaction: discord.Interaction) -> None:
-        """Joke method to choose one voice chat memeber out of all members in voice chat"""
+        """Pick a random non-bot member from the caller's voice channel."""
         member = cast(discord.Member, interaction.user)
         voice_state = member.voice
         if voice_state is None or voice_state.channel is None:
@@ -123,24 +123,14 @@ class FunCog(commands.Cog):
         mode: Optional[app_commands.Choice[str]] = None,
         team_size: Optional[app_commands.Range[int, 1, 99]] = None,
     ) -> None:
-        """Create teams in create or draft mode with optional members limit per team"""
+        """Create teams in create or draft mode with an optional team size cap."""
         await interaction.response.defer()
 
         selected_mode = mode.value if mode else "create"
         max_per_team = int(team_size) if team_size is not None else None
-        member = cast(discord.Member, interaction.user)
-        voice_state = member.voice
-        if voice_state is None or voice_state.channel is None:
-            return
-        voice_channel = voice_state.channel
 
-        active_members = [member for member in voice_channel.members if not member.bot]
-
-        if len(active_members) < 2:
-            await interaction.followup.send(
-                "⚠️ Need at least 2 non-bot members in voice channel.",
-                ephemeral=True,
-            )
+        active_members = await self._check_non_bot_users(interaction)
+        if active_members is None:
             return
 
         if max_per_team is not None and teams_qty * max_per_team < len(active_members):
@@ -194,6 +184,15 @@ class FunCog(commands.Cog):
                 message_id=message.id,
             )
 
+    def _init_teams(
+        self, teams_qty: int
+    ) -> Tuple[List[List[discord.Member]], List[discord.Member]]:
+        """Initialize empty team buckets and leftovers storage."""
+        teams: List[List[discord.Member]] = [[] for _ in range(teams_qty)]
+        leftovers: List[discord.Member] = []
+
+        return teams, leftovers
+
     async def _run_draft_teams(
         self,
         interaction: discord.Interaction,
@@ -203,9 +202,8 @@ class FunCog(commands.Cog):
         source: str,
         target_message: Optional[discord.Message] = None,
     ) -> None:
-        """Run one-by-one draft mode and update embed in real time"""
-        teams: List[List[discord.Member]] = [[] for _ in range(teams_qty)]
-        leftovers: List[discord.Member] = []
+        """Run draft assignment step-by-step and update the embed live."""
+        teams, leftovers = self._init_teams(teams_qty)
 
         embed = self._build_teams_embed(
             teams=teams,
@@ -227,6 +225,53 @@ class FunCog(commands.Cog):
         else:
             message = await interaction.followup.send(embed=embed, view=view, wait=True)
 
+        assigned_count = await self._process_draft_loop(
+            members=members,
+            teams_qty=teams_qty,
+            team_size=team_size,
+            leftovers=leftovers,
+            teams=teams,
+            message=message,
+        )
+
+        final_embed = self._build_teams_embed(
+            teams=teams,
+            leftovers=leftovers,
+            mode="draft",
+            teams_qty=teams_qty,
+            team_size=team_size,
+            is_final=True,
+            title_prefix=(
+                "✅ Draft Complete" if source == "create_teams" else "🔁 Draft Rerolled"
+            ),
+            progress_text=f"{assigned_count}/{len(members)} members placed",
+        )
+        guild = cast(discord.Guild, interaction.guild)
+        await message.edit(
+            embed=final_embed, view=self._create_team_reroll_view(guild.id)
+        )
+
+        channel = cast(discord.TextChannel, interaction.channel)
+        self._save_team_session(
+            guild_id=guild.id,
+            teams_qty=teams_qty,
+            mode="draft",
+            team_size=team_size,
+            members=members,
+            channel_id=channel.id,
+            message_id=message.id,
+        )
+
+    async def _process_draft_loop(
+        self,
+        members: List[discord.Member],
+        teams_qty: int,
+        team_size: Optional[int],
+        leftovers: List[discord.Member],
+        teams: List[List[discord.Member]],
+        message: discord.Message,
+    ) -> int:
+        """Assign members in draft order and refresh progress after each step."""
         assigned_count = 0
         for idx, member in enumerate(members):
             target_team_idx = idx % teams_qty
@@ -260,33 +305,7 @@ class FunCog(commands.Cog):
             await message.edit(embed=update_embed)
             await asyncio.sleep(0.8)
 
-        final_embed = self._build_teams_embed(
-            teams=teams,
-            leftovers=leftovers,
-            mode="draft",
-            teams_qty=teams_qty,
-            team_size=team_size,
-            is_final=True,
-            title_prefix=(
-                "✅ Draft Complete" if source == "create_teams" else "🔁 Draft Rerolled"
-            ),
-            progress_text=f"{assigned_count}/{len(members)} members placed",
-        )
-        guild = cast(discord.Guild, interaction.guild)
-        await message.edit(
-            embed=final_embed, view=self._create_team_reroll_view(guild.id)
-        )
-
-        channel = cast(discord.TextChannel, interaction.channel)
-        self._save_team_session(
-            guild_id=guild.id,
-            teams_qty=teams_qty,
-            mode="draft",
-            team_size=team_size,
-            members=members,
-            channel_id=channel.id,
-            message_id=message.id,
-        )
+        return assigned_count
 
     def _allocate_members_to_teams(
         self,
@@ -294,7 +313,7 @@ class FunCog(commands.Cog):
         teams_qty: int,
         team_size: Optional[int] = None,
     ) -> tuple[List[List[discord.Member]], List[discord.Member]]:
-        """Allocate members across teams with optional max members per team"""
+        """Distribute members across teams with an optional per-team limit."""
         teams: List[List[discord.Member]] = [[] for _ in range(teams_qty)]
         leftovers: List[discord.Member] = []
 
@@ -329,7 +348,7 @@ class FunCog(commands.Cog):
         title_prefix: str,
         progress_text: Optional[str] = None,
     ) -> Embed:
-        """Build teams embed with optional leftovers and draft progress"""
+        """Build a teams embed with mode details, teams, and leftovers."""
         embed = Embed(
             title=title_prefix,
             color=0x2ECC71 if is_final else 0x3498DB,
@@ -386,7 +405,7 @@ class FunCog(commands.Cog):
         return embed
 
     def _create_team_reroll_view(self, guild_id: int) -> TeamRerollView:
-        """Create per-guild reroll button view for team embeds"""
+        """Create a reroll view scoped to a specific guild session."""
         return TeamRerollView(
             guild_id=guild_id, handle_reroll_button=self.handle_reroll_button
         )
@@ -401,7 +420,7 @@ class FunCog(commands.Cog):
         channel_id: int,
         message_id: int,
     ) -> None:
-        """Save last team generation settings for reroll"""
+        """Persist the latest team generation settings for future rerolls."""
         self.team_session[guild_id] = {
             "teams_qty": teams_qty,
             "mode": mode,
@@ -417,7 +436,7 @@ class FunCog(commands.Cog):
         interaction: discord.Interaction,
         target_message: Optional[discord.Message] = None,
     ) -> None:
-        """Reroll teams using stored guild session and optionally update existing message"""
+        """Reroll teams from the saved guild session and update the target message."""
         guild = cast(discord.Guild, interaction.guild)
         guild_id = guild.id
         session = self.team_session[guild_id]
@@ -425,18 +444,8 @@ class FunCog(commands.Cog):
         selected_mode = session["mode"]
         max_per_team = session.get("team_size")
 
-        member = cast(discord.Member, interaction.user)
-        voice_state = member.voice
-        if voice_state is None or voice_state.channel is None:
-            return
-        voice_channel = voice_state.channel
-        active_members = [member for member in voice_channel.members if not member.bot]
-
-        if len(active_members) < 2:
-            await interaction.followup.send(
-                "⚠️ Need at least 2 non-bot members in voice channel.",
-                ephemeral=True,
-            )
+        active_members = await self._check_non_bot_users(interaction)
+        if active_members is None:
             return
 
         self._rng.shuffle(active_members)
@@ -487,10 +496,31 @@ class FunCog(commands.Cog):
             message_id=message.id,
         )
 
+    async def _check_non_bot_users(
+        self,
+        interaction: discord.Interaction,
+    ) -> List[discord.Member] | None:
+        """Return non-bot voice members or notify when there are too few."""
+        member = cast(discord.Member, interaction.user)
+        voice_state = member.voice
+        if voice_state is None or voice_state.channel is None:
+            return None
+        voice_channel = voice_state.channel
+        active_members = [member for member in voice_channel.members if not member.bot]
+
+        if len(active_members) < 2:
+            await interaction.followup.send(
+                CENTR_MESSAGES["lack_of_users"],
+                ephemeral=True,
+            )
+            return None
+
+        return active_members
+
     async def handle_reroll_button(
         self, interaction: discord.Interaction, expected_guild_id: int
     ) -> None:
-        """Handle reroll from embed button instead of a separate slash command"""
+        """Validate button context and reroll teams for the saved session."""
         if interaction.guild is None or interaction.guild.id != expected_guild_id:
             await interaction.response.send_message(
                 "⚠️ This button can only be used in its original server.",

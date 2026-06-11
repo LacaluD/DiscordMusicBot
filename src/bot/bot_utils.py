@@ -1,9 +1,9 @@
 """Utilities for cross-cog guild state cleanup and message management."""
 
-import discord
 from collections.abc import MutableMapping
 from typing import Any
 
+import discord
 from loguru import logger
 
 

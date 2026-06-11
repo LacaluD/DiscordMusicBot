@@ -1,11 +1,11 @@
 """Application entrypoint for running the Discord music bot."""
 
 from __future__ import annotations
-from typing import TYPE_CHECKING
 
 import asyncio
 import logging
 import sys
+from typing import TYPE_CHECKING
 
 import discord
 from discord import app_commands
@@ -14,22 +14,21 @@ from discord.ext import commands
 if TYPE_CHECKING:
     from loguru import Logger
 
-from src.utils.utils import Helpers
-from src.utils.settings import settings
+from src.bot.bot_runner import create_loop_exception_handler, handle_restart_exception
 from src.bot.bot_state import BotState
 from src.bot.bot_utils import BotUtils
-from src.bot.cogs.voice_conn import VoiceCog
 from src.bot.cogs.music import MusicCog
-from src.utils.constants import PYTHON_VERSION, OS_VERSION
-from src.utils.logger import MainLogger, log_exception_short
-from src.bot.bot_runner import create_loop_exception_handler, handle_restart_exception
+from src.bot.cogs.voice_conn import VoiceCog
+from src.utils.constants import OS_VERSION, PYTHON_VERSION
 from src.utils.dependencies import (
-    check_system_dependencies,
     check_cache_dir_writable,
+    check_system_dependencies,
     load_opus,
 )
-
-from version import __version__, __commit__, __build__
+from src.utils.logger import MainLogger, log_exception_short
+from src.utils.settings import settings
+from src.utils.utils import Helpers
+from version import __build__, __commit__, __version__
 
 
 async def main(logger: Logger, helpers: Helpers) -> None:

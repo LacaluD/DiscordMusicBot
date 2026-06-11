@@ -2,11 +2,10 @@
 
 import asyncio
 import time
-from typing import Dict, Any, Callable, cast
+from typing import Any, Callable, Dict, cast
 
 import discord
 from discord.ext import commands
-
 from loguru import logger
 
 

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import discord
 from dataclasses import dataclass, field
-from typing import Deque, Dict, Set, Any, List
+from typing import Any, Deque, Dict, List, Set
+
+import discord
 
 
 @dataclass
