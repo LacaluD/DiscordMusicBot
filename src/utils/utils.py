@@ -252,6 +252,7 @@ class Helpers:
             else:
                 # Old format (already created source)
                 source, title = item
+                duration = None
 
             tmp = {
                 "source": source,

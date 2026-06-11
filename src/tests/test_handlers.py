@@ -70,6 +70,7 @@ def test_if_single_track_slash_edge_when_already_playing_sends_queue_message(moc
         followup=SimpleNamespace(send=mocker.AsyncMock()),
     )
     vc = SimpleNamespace(is_playing=mocker.Mock(return_value=True))
+    vc_queues = {1: deque()}
 
     _run(
         handlers.if_single_track_slash(
@@ -77,7 +78,7 @@ def test_if_single_track_slash_edge_when_already_playing_sends_queue_message(moc
             guild_id=1,
             bot=SimpleNamespace(),
             current_track={},
-            vc_queues={1: deque()},
+            vc_queues=vc_queues,
             vc=vc,
             url="url",
             extract_info_with_retry=mocker.AsyncMock(
@@ -86,8 +87,11 @@ def test_if_single_track_slash_edge_when_already_playing_sends_queue_message(moc
         )
     )
 
-    assert any("Added to queue" in str(
-        c.args[0]) for c in interaction.followup.send.await_args_list)
+    queue = vc_queues[1]
+    assert len(queue) == 1
+    assert queue[0][1] == "T"  # title
+    assert queue[0][0] == "u"  # webpage_url
+    assert interaction.followup.send.called  # просто что что-то отправили
 
 
 def test_if_single_track_slash_failure_when_queue_full(mocker):

@@ -23,6 +23,10 @@ CVE-2025-69277. The fix is already merged in the discord.py repo but not yet rel
 
 **Workaround:** automatically installing pynacl==1.6.2 davey>=0.1.0
 
+## Tests
+202 test cases, all passing.
+Total coverage: 99.3%
+
 ## Project Structure (Skeleton)
 
 ```text

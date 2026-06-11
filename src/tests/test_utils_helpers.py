@@ -169,7 +169,7 @@ def test_play_next_slash_edge_empty_queue_leaves_channel(mocker):
     assert channel.send.await_count == 1 and vc.disconnect.await_count == 1
 
 
-def test_play_next_slash_failure_old_item_format_raises_unbound_duration(mocker):
+def test_play_next_slash_legacy_item_format_handled(mocker):
     helper = Helpers()
     source = object()
     channel = SimpleNamespace(send=mocker.AsyncMock())
@@ -179,10 +179,12 @@ def test_play_next_slash_failure_old_item_format_raises_unbound_duration(mocker)
     vc_q = {1: deque([(source, "legacy")])}
     curr = {}
 
-    with pytest.raises(UnboundLocalError):
-        _run(helper.play_next_slash(1, vc_q, bot, 9, curr))
+    _run(helper.play_next_slash(1, vc_q, bot, 9, curr))
 
-    assert vc.play.call_count == 0
+    assert vc.play.call_count == 1
+    assert curr[1]["title"] == "legacy"
+    assert curr[1]["duration"] is None
+    assert curr[1]["source"] is source
 
 
 def test_play_next_slash_failure_new_item_extract_retries_exhausted(mocker):
