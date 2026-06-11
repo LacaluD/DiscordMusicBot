@@ -18,6 +18,7 @@ This project includes a Makefile for common local and CI-like routines.
 | `make docker-run-compose` | Runs the container(s) using Docker Compose |
 | `make docker-stop` | Stop running container |
 | `make docker-rm` | Remove stopped container |
+| `make docker-rmi` | Remove image from imagebase |
 | `make docker-clean` | Stop container, remove container and image |
 
 ## Tests and Coverage
