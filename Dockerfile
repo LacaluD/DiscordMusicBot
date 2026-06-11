@@ -10,12 +10,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 3. Download ffmpeg and clean after
-RUN curl -L https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+RUN curl -L https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-06-10-17-02/ffmpeg-n8.1.1-11-ge4c7fbf6c0-linux64-gpl-8.1.tar.xz \
     -o /tmp/ffmpeg.tar.xz && \
     tar -xJ -C /tmp -f /tmp/ffmpeg.tar.xz && \
-    mv /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffmpeg /usr/local/bin/ffmpeg && \
+    mv /tmp/ffmpeg-n8.1.1-11-ge4c7fbf6c0-linux64-gpl-8.1/bin/ffmpeg /usr/local/bin/ffmpeg && \
     chmod +x /usr/local/bin/ffmpeg && \
-    rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-master-latest-linux64-gpl
+    rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-n8.1.1-11-ge4c7fbf6c0-linux64-gpl-8.1
 
 
 # 4. Setting workdir

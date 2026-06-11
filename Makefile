@@ -11,7 +11,7 @@ docker-build:
 	docker buildx build --platform linux/amd64 -t discord_music_bot:latest .
 
 docker-run-manually:  docker-build
-	docker run --platform linux/amd64 --env-file .env -d discord_music_bot:latest
+	docker run --platform linux/amd64 --name DiscordMusicBot --env-file .env -d discord_music_bot:latest
 
 docker-run-compose:
 	docker compose up -d
