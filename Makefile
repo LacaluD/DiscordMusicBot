@@ -22,8 +22,10 @@ docker-stop:
 docker-rm:
 	docker rm $$(docker ps -aq --filter ancestor=discord_music_bot:latest) || true
 
-docker-clean: docker-stop docker-rm
-	docker rmi discord_music_bot:latest
+docker-rmi:
+	docker rmi discord_music_bot:latest || true
+
+docker-clean: docker-stop docker-rm docker-rmi
 
 tests:
 	python -m coverage erase
@@ -69,3 +71,5 @@ ci: tests
 	make sec-bandit
 	make typecheck
 	make lint
+	make docker-build
+	make docker-clean
